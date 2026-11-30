@@ -1639,9 +1639,12 @@
   async function vCaja(mes) {
     const m0 = mes && /^\d{4}-\d{2}$/.test(mes) ? mes + '-01' : mesISO(hoyISO());
     const t0 = new Date(m0 + 'T00:00:00').toISOString(), t1 = new Date(mesMas(m0, 1) + 'T00:00:00').toISOString();
-    const [rc, lista] = await Promise.all([rpc('resumen_caja', { p_mes: m0 }),
-      sb.from('caja').select('*').gte('fecha', t0).lt('fecha', t1).order('fecha', { ascending: false }).limit(500)]);
+    const [rc, lista, cobrosMes] = await Promise.all([rpc('resumen_caja', { p_mes: m0 }),
+      sb.from('caja').select('*').gte('fecha', t0).lt('fecha', t1).order('fecha', { ascending: false }).limit(500),
+      sb.from('movimientos').select('id,cliente,monto,medio,fecha,descripcion').eq('tipo', 'abono').is('anulado_at', null).gte('fecha', t0).lt('fecha', t1).order('fecha', { ascending: false }).limit(500)]);
     if (lista.error) throw LC.traducir(lista.error);
+    // G175: los cobros de deudas (Me deben) suman arriba → también se ven en la lista, para que cuadre.
+    const filas = [...lista.data, ...(cobrosMes.data || []).map((m) => ({ ...m, cobro: true }))].sort((x, y) => (x.fecha < y.fecha ? 1 : -1));
     const entra = rc.ingresos + rc.cobros, bal = entra - rc.gastos;
     const varG = rc.gastos_ant ? Math.round((rc.gastos - rc.gastos_ant) * 100 / rc.gastos_ant) : null;
     const gastos = rc.por_categoria.filter((x) => x.tipo === 'gasto'), ingresos = rc.por_categoria.filter((x) => x.tipo === 'ingreso');
@@ -1649,10 +1652,14 @@
     const esMesActual = m0 === mesISO(hoyISO());
     const movs = el('div', { class: 'lista' });
     const pend = cola().filter((x) => x.k === 'caja');
-    if (!lista.data.length && !pend.length) movs.append(el('div', { class: 'vacio' }, el('span', { class: 'ico' }, '💰'), 'Sin ingresos ni gastos este mes.'));
+    if (!filas.length && !pend.length) movs.append(el('div', { class: 'vacio' }, el('span', { class: 'ico' }, '💰'), 'Sin ingresos ni gastos este mes.'));
     pend.forEach((k) => movs.append(el('div', { class: 'item', style: 'cursor:default' }, el('div', { class: 'crece' }, el('div', { class: 'nom' }, k.categoria), el('div', { class: 'sub' }, '⏳ Por subir')),
       el('div', { class: 'monto ' + (k.tipo === 'ingreso' ? 'verde' : 'rojo') }, (k.tipo === 'ingreso' ? '+' : '−') + pesos(k.monto)))));
-    lista.data.forEach((k) => movs.append(el('button', { class: 'item', type: 'button', style: k.anulado_at ? 'opacity:.5' : '', onclick: () => menuCaja(k) },
+    filas.forEach((k) => movs.append(k.cobro ? el('a', { class: 'item', href: '#cliente/' + k.cliente, style: 'color:inherit;text-decoration:none' },
+      el('div', { class: 'avatar', style: 'background:var(--ok)' }, '＋'),
+      el('div', { class: 'crece' }, el('div', { class: 'nom' }, 'Cobro · ' + ((cliente(k.cliente) || {}).nombre || 'Cliente') + (k.descripcion ? ' · ' + k.descripcion : '')),
+        el('div', { class: 'sub' }, fechaCorta(k.fecha) + ' ' + hora(k.fecha) + ' · ' + (k.medio || 'efectivo') + ' · Me deben')),
+      el('div', { class: 'monto verde' }, '+' + pesos(k.monto))) : el('button', { class: 'item', type: 'button', style: k.anulado_at ? 'opacity:.5' : '', onclick: () => menuCaja(k) },
       el('div', { class: 'avatar', style: 'background:' + (k.tipo === 'ingreso' ? 'var(--ok)' : 'var(--deuda)') }, k.tipo === 'ingreso' ? '＋' : '－'),
       el('div', { class: 'crece' }, el('div', { class: 'nom', style: k.anulado_at ? 'text-decoration:line-through' : '' }, k.categoria + (k.descripcion ? ' · ' + k.descripcion : '')),
         el('div', { class: 'sub' }, fechaCorta(k.fecha) + ' ' + hora(k.fecha) + ' · ' + k.medio + (k.anulado_at ? ' · anulado' : ''))),

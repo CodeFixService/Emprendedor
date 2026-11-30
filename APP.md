@@ -2,6 +2,7 @@
 
 (Mapa completo pendiente: G42j.)
 
+- G175 (1.21.146): 🐞 #17 Caja: los cobros de Me deben (movimientos abono, no anulados) sumaban en "Cobros de deudas" pero no salían en Movimientos → ahora salen como "Cobro · Nombre" (abren la ficha). Prueba: SaaS/pruebas/g175.js.
 - G171 (1.21.143 · bd 87): 💵 Cierre de caja → cierres_caja.retiro (💸 lo que sacaste al banco; no toca el balance) · cierre_guardar(p_dia,p_inicial,p_contado,p_nota,p_retiro default 0) · efectivo_dia + otros_abonos/otros_gastos (tarjeta 📲 aparte) · #ccComo #ccSinEf #ccDigital #ccRet #ccTodo #ccQueda. Prueba: SaaS/pruebas/g171.js.
 
 - G95 (1.21.82 · bd 56): la billetera parte FREE (crear_negocio sin prueba) · 🎁 Probar Pro (núcleo) → cfx_pro_prueba_app = prueba_hasta (estado 'prueba') · privado.pruebas_usadas → cfx_pruebas_usadas · 🐞 cfx_negocio_dueno_app (el dueño ya puede probar/comprar módulos) · landing: "Partes gratis". Prueba: SaaS/pruebas/g95.js.

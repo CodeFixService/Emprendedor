@@ -1,6 +1,6 @@
 {
-  "version": "1.21.145",
+  "version": "1.21.146",
   "bd": 87,
   "funcion": "1.4.2",
-  "notas": "🎨 G173 (núcleo 3.64): en computador, el botón + del menú (Premium) ya no muestra un cuadrado dentro del círculo."
+  "notas": "💰 G175: en Caja, los cobros de \"Me deben\" ahora salen en Movimientos (antes sumaban arriba sin verse en la lista)."
 }
