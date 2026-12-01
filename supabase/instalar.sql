@@ -17,7 +17,7 @@ grant usage on schema privado to authenticated;
 -- ---------- Configuración interna ----------
 create table if not exists privado.config (clave text primary key, valor text not null);
 insert into privado.config values
-  ('version_bd', '87'),
+  ('version_bd', '88'),
   ('admin_email', 'juanjosuecastilloloyola@gmail.com'),
   ('url_proyecto', 'https://zbgfvxsqajtixjzxoxeu.supabase.co'),
   ('zona', 'America/Santiago'),
@@ -221,6 +221,9 @@ create table if not exists public.productos (
   precio int not null check (precio between 1 and 9999999),
   orden int not null default 0
 );
+-- G175 (#14): costo y stock opcionales (null = no se controla).
+alter table public.productos add column if not exists costo int check (costo is null or costo between 0 and 9999999);
+alter table public.productos add column if not exists stock int check (stock is null or stock between -999999 and 999999);
 
 create table if not exists public.uso_mensual (
   negocio uuid not null references public.negocios (id) on delete cascade,
@@ -357,6 +360,10 @@ create table if not exists public.caja (
   motivo_anulacion text
 );
 create index if not exists caja_neg on public.caja (negocio, fecha desc);
+-- G175 (#12/#14): venta o compra de un producto desde Caja (cantidad y costo para el margen).
+alter table public.caja add column if not exists producto uuid references public.productos (id) on delete set null;
+alter table public.caja add column if not exists cantidad int check (cantidad is null or cantidad between 1 and 9999);
+alter table public.caja add column if not exists costo_total int;
 
 create table if not exists public.categorias (
   id uuid primary key default gen_random_uuid(),
@@ -1715,21 +1722,26 @@ begin
 end $$;
 
 -- ---------- Productos frecuentes ----------
-create or replace function public.guardar_producto(p_id uuid, p_nombre text, p_precio int) returns void
+-- G175: + costo y stock (-1 = no tocar, así la app vieja no los borra; null = sin control).
+drop function if exists public.guardar_producto(uuid, text, int);
+create or replace function public.guardar_producto(p_id uuid, p_nombre text, p_precio int, p_costo int default -1, p_stock int default -1) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_neg uuid := privado.exigir(true); v_nom text := privado.limpio(p_nombre, 30); v_lim int;
 begin
   if v_nom is null or char_length(v_nom) < 2 then perform privado.fallo('El nombre debe tener entre 2 y 30 letras'); end if;
   if p_precio is null or p_precio < 1 or p_precio > 9999999 then perform privado.fallo('El precio debe ser entre $1 y $9.999.999'); end if;
+  if p_costo is not null and p_costo <> -1 and (p_costo < 0 or p_costo > 9999999) then perform privado.fallo('El costo debe ser entre $0 y $9.999.999'); end if;
+  if p_stock is not null and p_stock <> -1 and (p_stock < 0 or p_stock > 999999) then perform privado.fallo('El stock debe ser entre 0 y 999.999'); end if;
   if p_id is not null and exists (select 1 from public.productos where id = p_id and negocio = v_neg) then
-    update public.productos set nombre = v_nom, precio = p_precio where id = p_id;
+    update public.productos set nombre = v_nom, precio = p_precio,
+      costo = case when p_costo = -1 then costo else p_costo end, stock = case when p_stock = -1 then stock else p_stock end where id = p_id;
   else
     v_lim := privado.limite(v_neg, 'productos');
     if (select count(*) from public.productos where negocio = v_neg) >= v_lim then
       perform privado.fallo('Tu plan permite ' || v_lim || ' productos frecuentes.', case when privado.es_premium(v_neg) then null else 'PLAN' end);
     end if;
-    insert into public.productos (negocio, nombre, precio, orden)
-    values (v_neg, v_nom, p_precio, coalesce((select max(orden) + 1 from public.productos where negocio = v_neg), 0));
+    insert into public.productos (negocio, nombre, precio, orden, costo, stock)
+    values (v_neg, v_nom, p_precio, coalesce((select max(orden) + 1 from public.productos where negocio = v_neg), 0), nullif(p_costo, -1), nullif(p_stock, -1));
   end if;
 end $$;
 
@@ -1960,10 +1972,12 @@ begin
 end $$;
 
 -- ---------- Caja: ingresos y gastos ----------
+-- G175: + producto y cantidad (venta descuenta stock; gasto/compra lo suma; guarda el costo para el margen).
+drop function if exists public.registrar_caja(uuid, text, int, text, text, text, timestamptz, boolean);
 create or replace function public.registrar_caja(p_id uuid, p_tipo text, p_monto int, p_categoria text, p_descripcion text, p_medio text,
-  p_fecha timestamptz, p_confirmar_dup boolean) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+  p_fecha timestamptz, p_confirmar_dup boolean, p_producto uuid default null, p_cantidad int default null) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_neg uuid := privado.exigir(); v_fecha timestamptz := coalesce(p_fecha, now()); v_cat text := privado.limpio(p_categoria, 24);
-  u public.uso_mensual; v_lim int;
+  u public.uso_mensual; v_lim int; pr public.productos; v_cant int;
 begin
   if p_id is null then perform privado.fallo('Falta el identificador'); end if;
   if exists (select 1 from public.caja where id = p_id) then
@@ -1986,8 +2000,18 @@ begin
     perform privado.fallo('Llegaste a los ' || v_lim || ' ingresos y gastos de este mes del plan Free. Activa Pro para anotar sin límite.', 'PLAN');
   end if;
   perform privado.limitar('caja:' || v_neg, 300, 3600);
-  insert into public.caja (id, negocio, tipo, monto, categoria, descripcion, medio, fecha, creado_por)
-  values (p_id, v_neg, p_tipo, p_monto, v_cat, privado.limpio(p_descripcion, 120), coalesce(p_medio, 'efectivo'), v_fecha, auth.uid());
+  if p_producto is not null then
+    select * into pr from public.productos where id = p_producto and negocio = v_neg for update;
+    if pr.id is null then perform privado.fallo('Producto no encontrado'); end if;
+    v_cant := coalesce(p_cantidad, 1);
+    if v_cant < 1 or v_cant > 9999 then perform privado.fallo('La cantidad debe ser entre 1 y 9.999'); end if;
+    if pr.stock is not null then
+      update public.productos set stock = greatest(-999999, least(999999, stock + case when p_tipo = 'ingreso' then -v_cant else v_cant end)) where id = pr.id;
+    end if;
+  end if;
+  insert into public.caja (id, negocio, tipo, monto, categoria, descripcion, medio, fecha, creado_por, producto, cantidad, costo_total)
+  values (p_id, v_neg, p_tipo, p_monto, v_cat, privado.limpio(p_descripcion, 120), coalesce(p_medio, 'efectivo'), v_fecha, auth.uid(),
+    pr.id, case when pr.id is not null then v_cant end, case when p_tipo = 'ingreso' and pr.costo is not null then pr.costo * v_cant end);
   update public.uso_mensual set caja = caja + 1 where negocio = v_neg and mes = date_trunc('month', privado.hoy())::date;
   return jsonb_build_object('ok', true);
 end $$;
@@ -1998,6 +2022,9 @@ begin
   if v_mot is null or char_length(v_mot) < 5 then perform privado.fallo('Escribe el motivo (mínimo 5 letras)'); end if;
   update public.caja set anulado_at = now(), anulado_por = auth.uid(), motivo_anulacion = v_mot where id = p_id and negocio = v_neg and anulado_at is null;
   if not found then perform privado.fallo('Movimiento no encontrado'); end if;
+  -- G175: anular devuelve el stock
+  update public.productos pr set stock = greatest(-999999, least(999999, pr.stock + case when k.tipo = 'ingreso' then k.cantidad else -k.cantidad end))
+    from public.caja k where k.id = p_id and pr.id = k.producto and pr.stock is not null and k.cantidad is not null;
   perform privado.auditar(v_neg, 'anular_caja', jsonb_build_object('id', p_id, 'motivo', v_mot));
 end $$;
 
@@ -2033,6 +2060,8 @@ begin
         from public.caja where negocio = v_neg and anulado_at is null and fecha >= t0 and fecha < t1 group by tipo, categoria) x), '[]'::jsonb),
     'por_medio', coalesce((select jsonb_object_agg(medio, s) from (select medio, sum(monto) s from public.caja
         where negocio = v_neg and tipo = 'ingreso' and anulado_at is null and fecha >= t0 and fecha < t1 group by medio) x), '{}'::jsonb),
+    'prod_ventas', (select coalesce(sum(monto), 0) from public.caja where negocio = v_neg and tipo = 'ingreso' and costo_total is not null and anulado_at is null and fecha >= t0 and fecha < t1),
+    'prod_costo', (select coalesce(sum(costo_total), 0) from public.caja where negocio = v_neg and tipo = 'ingreso' and anulado_at is null and fecha >= t0 and fecha < t1),
     'pro', privado.es_premium(v_neg),
     'meta_ventas', (select meta_ventas from public.negocios where id = v_neg),
     'presupuesto_gastos', (select presupuesto_gastos from public.negocios where id = v_neg));
@@ -3007,7 +3036,7 @@ grant execute on function public.mi_estado(), public.aceptar_terminos(), public.
   public.registrar_movimiento(uuid, uuid, text, int, text, text, timestamptz, date, int, boolean, boolean), public.anular_movimiento(uuid, text),
   public.crear_venta_cuotas(uuid, uuid, text, int, int, int, text, date, boolean), public.anular_venta_cuotas(uuid, text),
   public.responder_reclamo(uuid, boolean, text), public.puede_cobrar(uuid), public.registrar_recordatorio(uuid, text, text, text),
-  public.revisar_comprobante(uuid, boolean, int, text), public.guardar_producto(uuid, text, int), public.borrar_producto(uuid),
+  public.revisar_comprobante(uuid, boolean, int, text), public.guardar_producto(uuid, text, int, int, int), public.borrar_producto(uuid),
   public.ordenar_productos(uuid[]), public.invitar_ayudante(), public.aceptar_invitacion(text, text), public.quitar_ayudante(uuid),
   public.ayudantes(), public.usar_key(text), public.solicitar_pago(int, text, text), public.marcar_leidas(),
   public.guardar_push(text, text, text), public.borrar_push(text), public.tablero(), public.reporte(date, date), public.exportar_datos(),
@@ -3016,7 +3045,7 @@ grant execute on function public.mi_estado(), public.aceptar_terminos(), public.
   public.admin_pagos(), public.admin_resolver_pago(uuid, boolean, text), public.admin_crear_keys(int, int, int), public.admin_keys(),
   public.admin_revocar_key(text), public.admin_aviso(text, uuid, text, text), public.admin_guardar_ajustes(jsonb),
   public.admin_set_secret(text, text), public.admin_feriado(date, text, boolean),
-  public.registrar_caja(uuid, text, int, text, text, text, timestamptz, boolean), public.anular_caja(uuid, text), public.guardar_categoria(text, text),
+  public.registrar_caja(uuid, text, int, text, text, text, timestamptz, boolean, uuid, int), public.anular_caja(uuid, text), public.guardar_categoria(text, text),
   public.borrar_categoria(uuid), public.resumen_caja(date), public.soporte_enviar(text), public.soporte_leer(), public.admin_soporte_lista(),
   public.admin_soporte_ver(uuid), public.admin_soporte_enviar(uuid, text), public.guardar_metas(int, int), public.pedir_pro(),
   public.admin_oportunidades(), public.admin_negocio_detalle(uuid),
@@ -10065,6 +10094,7 @@ create table if not exists public.cuentas_pagar (
   creado timestamptz not null default now()
 );
 create index if not exists cuentas_pagar_neg on public.cuentas_pagar (negocio, estado, vence);
+alter table public.cuentas_pagar add column if not exists mensual boolean not null default false; -- G175 (#15): 🔁 se repite cada mes
 alter table public.cuentas_pagar enable row level security;
 revoke all on public.cuentas_pagar from anon, authenticated;
 create or replace function public.cpp_lista() returns jsonb
@@ -10073,7 +10103,8 @@ language sql stable security definer set search_path = public, pg_temp as $$
     select * from public.cuentas_pagar where negocio = privado.mi_negocio() and privado.mi_rol() = 'dueno'
       and (estado = 'pendiente' or pagada_at > now() - interval '60 days') order by estado, vence limit 300) c
 $$;
-create or replace function public.cpp_guardar(p_id uuid, p_proveedor text, p_detalle text, p_monto int, p_vence date) returns uuid
+drop function if exists public.cpp_guardar(uuid, text, text, int, date);
+create or replace function public.cpp_guardar(p_id uuid, p_proveedor text, p_detalle text, p_monto int, p_vence date, p_mensual boolean default null) returns uuid
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare n uuid := privado.exigir(true); r uuid; pv text := btrim(coalesce(p_proveedor, ''));
 begin
@@ -10083,9 +10114,9 @@ begin
   if p_vence is null or p_vence < current_date - 365 or p_vence > current_date + 730 then raise exception 'Fecha de vencimiento no válida'; end if;
   if p_id is null then
     if (select count(*) from public.cuentas_pagar where negocio = n and estado = 'pendiente') >= 200 then raise exception 'Máximo 200 cuentas por pagar pendientes'; end if;
-    insert into public.cuentas_pagar (negocio, proveedor, detalle, monto, vence) values (n, pv, left(coalesce(p_detalle, ''), 120), p_monto, p_vence) returning id into r;
+    insert into public.cuentas_pagar (negocio, proveedor, detalle, monto, vence, mensual) values (n, pv, left(coalesce(p_detalle, ''), 120), p_monto, p_vence, coalesce(p_mensual, false)) returning id into r;
   else
-    update public.cuentas_pagar set proveedor = pv, detalle = left(coalesce(p_detalle, ''), 120), monto = p_monto, vence = p_vence, avisada = null
+    update public.cuentas_pagar set proveedor = pv, detalle = left(coalesce(p_detalle, ''), 120), monto = p_monto, vence = p_vence, avisada = null, mensual = coalesce(p_mensual, mensual)
     where id = p_id and negocio = n and estado = 'pendiente' returning id into r;
     if r is null then raise exception 'No encontrada o ya pagada'; end if;
   end if;
@@ -10110,6 +10141,10 @@ begin
   values (k, n, 'gasto', c.monto, 'Proveedores', left('📤 ' || c.proveedor || coalesce(nullif(' · ' || c.detalle, ' · '), ''), 120),
           case when p_medio in ('efectivo', 'transferencia', 'tarjeta', 'otro') then p_medio else 'transferencia' end, now(), auth.uid());
   update public.cuentas_pagar set estado = 'pagada', pagada_at = now(), caja = k where id = c.id;
+  -- G175: si es mensual, queda creada la del próximo mes (mismo día)
+  if c.mensual then
+    insert into public.cuentas_pagar (negocio, proveedor, detalle, monto, vence, mensual) values (n, c.proveedor, c.detalle, c.monto, (c.vence + interval '1 month')::date, true);
+  end if;
   return jsonb_build_object('ok', true, 'caja', k);
 end $$;
 -- Resumen para el inicio: vencidas y las que vencen en 3 días.
@@ -10232,9 +10267,9 @@ do $$ begin
 exception when others then raise notice 'cron: %', sqlerrm;
 end $$;
 
-revoke all on function public.cpp_lista(), public.cpp_guardar(uuid, text, text, int, date), public.cpp_borrar(uuid), public.cpp_pagar(uuid, text), public.cpp_pronto(),
+revoke all on function public.cpp_lista(), public.cpp_guardar(uuid, text, text, int, date, boolean), public.cpp_borrar(uuid), public.cpp_pagar(uuid, text), public.cpp_pronto(),
   privado.efectivo_dia(uuid, date), public.cierre_ver(date), public.cierre_guardar(date, int, int, text, int), privado.avisar_vencimientos(), public.aviso_vence_estado() from public, anon, authenticated;
-grant execute on function public.cpp_lista(), public.cpp_guardar(uuid, text, text, int, date), public.cpp_borrar(uuid), public.cpp_pagar(uuid, text), public.cpp_pronto(),
+grant execute on function public.cpp_lista(), public.cpp_guardar(uuid, text, text, int, date, boolean), public.cpp_borrar(uuid), public.cpp_pagar(uuid, text), public.cpp_pronto(),
   public.cierre_ver(date), public.cierre_guardar(date, int, int, text, int), public.aviso_vence_estado() to authenticated;
 
 -- Al correr este SQL la versión de la app queda liberada al tiro: todos ven "Actualizar" (al publicar una versión nueva, sube este número).

@@ -1,6 +1,6 @@
 {
-  "version": "1.21.146",
-  "bd": 87,
+  "version": "1.21.147",
+  "bd": 88,
   "funcion": "1.4.2",
-  "notas": "💰 G175: en Caja, los cobros de \"Me deben\" ahora salen en Movimientos (antes sumaban arriba sin verse en la lista)."
+  "notas": "📦 G175: productos con costo y stock; se eligen al anotar ventas y gastos en Caja (descuenta/suma stock) y Caja muestra la ganancia. 💰 Cobros de Me deben salen en Movimientos. 🔁 Cuentas por pagar: opción recordar cada mes."
 }

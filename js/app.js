@@ -149,7 +149,7 @@
     local.set('lc-clientes-' + S.uid, data);
   }
   async function cargarProductos() {
-    const { data } = await sb.from('productos').select('id,nombre,precio,orden').order('orden');
+    const { data } = await sb.from('productos').select('id,nombre,precio,orden,costo,stock').order('orden');
     S.productos = data || [];
   }
   const cliente = (id) => S.clientes.find((c) => c.id === id);
@@ -180,7 +180,7 @@
         if (m.error) continue;
         try {
           if (m.k === 'caja') {
-            await rpc('registrar_caja', { p_id: m.id, p_tipo: m.tipo, p_monto: m.monto, p_categoria: m.categoria, p_descripcion: m.descripcion, p_medio: m.medio, p_fecha: m.fecha, p_confirmar_dup: true });
+            await rpc('registrar_caja', { p_id: m.id, p_tipo: m.tipo, p_monto: m.monto, p_categoria: m.categoria, p_descripcion: m.descripcion, p_medio: m.medio, p_fecha: m.fecha, p_confirmar_dup: true, ...(m.producto ? { p_producto: m.producto, p_cantidad: m.cantidad } : {}) });
             guardarCola(cola().filter((x) => x.id !== m.id)); subidos++; continue;
           }
           const r = await rpc('registrar_movimiento', { p_id: m.id, p_cliente: m.cliente, p_tipo: m.tipo, p_monto: m.monto, p_descripcion: m.descripcion,
@@ -1334,16 +1334,22 @@
     const lim = S.st.limites.productos;
     const editar = async (p) => {
       const nom = el('input', { maxlength: 30, value: p ? p.nombre : '' }), pre = el('input', { type: 'number', inputmode: 'numeric', min: 1, value: p ? p.precio : '' });
-      const ok = await dialogo(p ? 'Editar producto' : 'Nuevo producto', el('div', null, el('div', { class: 'campo' }, el('label', null, 'Nombre'), nom), el('div', { class: 'campo' }, el('label', null, 'Precio'), pre)),
+      const cos = el('input', { type: 'number', inputmode: 'numeric', min: 0, placeholder: 'Opcional', value: p && p.costo != null ? p.costo : '' });
+      const sto = el('input', { type: 'number', inputmode: 'numeric', min: 0, placeholder: 'Opcional', value: p && p.stock != null ? p.stock : '' });
+      const ok = await dialogo(p ? 'Editar producto' : 'Nuevo producto', el('div', null, el('div', { class: 'campo' }, el('label', null, 'Nombre'), nom), el('div', { class: 'campo' }, el('label', null, 'Precio de venta'), pre),
+        el('div', { class: 'grid2' }, el('div', { class: 'campo' }, el('label', null, '¿Cuánto te costó?'), cos), el('div', { class: 'campo' }, el('label', null, '¿Cuántos tienes?'), sto)),
+        el('p', { class: 'sutil' }, 'Con costo ves tu ganancia; con stock se descuenta solo al vender desde Caja.')),
         [{ texto: 'Cancelar', valor: null }, { texto: 'Guardar', clase: 'primario', valor: true }]);
       if (!ok) return;
-      try { await conCarga(() => rpc('guardar_producto', { p_id: p ? p.id : null, p_nombre: nom.value, p_precio: V.monto(pre.value) })); vProductos(); } catch (e) { error(e); }
+      try { await conCarga(() => rpc('guardar_producto', { p_id: p ? p.id : null, p_nombre: nom.value, p_precio: V.monto(pre.value),
+        p_costo: cos.value === '' ? null : Math.round(Number(cos.value)), p_stock: sto.value === '' ? null : Math.round(Number(sto.value)) })); vProductos(); } catch (e) { error(e); }
     };
     const mover = async (i, d) => { const ids = S.productos.map((p) => p.id); const j = i + d; if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; try { await rpc('ordenar_productos', { p_ids: ids }); vProductos(); } catch (e) { error(e); } };
     pintar(el('div', { class: 'fila entre mb' }, el('h2', { style: 'margin:0' }, 'Productos frecuentes'), el('span', { class: 'tag' }, S.productos.length + ' de ' + lim)),
-      el('p', { class: 'sutil' }, 'Aparecen como botones al anotar un fiado: tocas "Pan $1.500" y listo.'),
+      el('p', { class: 'sutil' }, 'Aparecen como botones al anotar un fiado, una venta o un gasto: tocas "Pan $1.500" y listo.'),
       el('div', { class: 'lista' }, S.productos.length ? S.productos.map((p, i) => el('div', { class: 'item', style: 'cursor:default' },
-        el('div', { class: 'crece' }, el('div', { class: 'nom' }, p.nombre), el('div', { class: 'sub' }, pesos(p.precio))),
+        el('div', { class: 'crece' }, el('div', { class: 'nom' }, p.nombre), el('div', { class: 'sub' }, pesos(p.precio) + (p.costo != null ? ' · costo ' + pesos(p.costo) + ' · ganas ' + pesos(p.precio - p.costo) + (p.precio ? ' (' + Math.round((p.precio - p.costo) * 100 / p.precio) + '%)' : '') : '')),
+          p.stock != null ? el('div', { class: 'sub' + (p.stock <= 0 ? ' rojo' : '') }, 'Stock: ' + p.stock) : null),
         el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Subir', onclick: () => mover(i, -1) }, '↑'),
         el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Editar', onclick: () => editar(p) }, '✏️'),
         el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Borrar', onclick: async () => { if (await confirmar('Borrar producto', '¿Borrar ' + p.nombre + '?', 'Borrar', 'rojo')) { await rpc('borrar_producto', { p_id: p.id }).catch(error); vProductos(); } } }, '🗑️')))
@@ -1678,6 +1684,8 @@
         el('div', { class: 'kpi' }, el('div', { class: 't' }, 'Cobros de deudas'), el('div', { class: 'v verde' }, pesos(rc.cobros))),
         el('div', { class: 'kpi' }, el('div', { class: 't' }, 'Gastos'), el('div', { class: 'v rojo' }, pesos(rc.gastos)),
           varG != null ? el('div', { class: 't' }, (varG > 0 ? '▲ ' : '▼ ') + Math.abs(varG) + '% vs mes anterior') : null)),
+      rc.prod_ventas ? el('div', { class: 'kpi mb', id: 'cjMargen' }, el('div', { class: 't' }, '📦 Ganancia en productos con costo'), el('div', { class: 'v verde' }, pesos(rc.prod_ventas - rc.prod_costo)),
+        el('div', { class: 't' }, 'Vendiste ' + pesos(rc.prod_ventas) + ' · te costó ' + pesos(rc.prod_costo) + ' · margen ' + Math.round((rc.prod_ventas - rc.prod_costo) * 100 / rc.prod_ventas) + '%')) : null,
       el('div', { class: 'grid2 mb' },
         el('a', { class: 'btn verde', href: '#anotar/ingreso' }, '＋ Ingreso'), el('a', { class: 'btn rojo', href: '#anotar/gasto' }, '－ Gasto')),
       // G156: el cierre de caja también directo aquí (antes solo desde Más).
@@ -1755,14 +1763,28 @@
 
   const btrimNom = (v) => String(v || '').trim().replace(/\s+/g, ' ');
   async function formCaja(tipo) {
-    let monto = '', cat = '', medio = 'efectivo', fecha = '';
+    let monto = '', cat = '', medio = 'efectivo', fecha = '', prod = null; // G175: prod = { p, cant }
     let cats = await categoriasDe(tipo);
+    if (!S.productos.length) await cargarProductos().catch(() => {});
+    const prods = el('div', { class: 'rapidos' }), prodSel = el('div', { id: 'cjProd' });
+    const unidad = (p) => (tipo === 'ingreso' ? p.precio : (p.costo != null ? p.costo : p.precio));
+    const ponerProd = (p, cant) => {
+      prod = p && cant > 0 ? { p, cant } : null;
+      if (prod) { monto = String(unidad(p) * cant); cat = tipo === 'ingreso' ? 'Ventas' : 'Mercadería'; }
+      pintarTodo();
+    };
     const pantalla = el('div', { class: 'pantalla-monto ' + (tipo === 'ingreso' ? 'abono' : 'fiado') });
     const chips = el('div', { class: 'chips', style: 'flex-wrap:wrap' });
     const medios = el('div', { class: 'medios-ico' }); // G156: ícono arriba y texto abajo, los 4 caben sin cortarse
     const descIn = el('input', { maxlength: 120, placeholder: 'Detalle (opcional)' });
     const pintarTodo = () => {
       pantalla.textContent = monto ? pesos(Number(monto)) : '$0';
+      vaciar(prods); S.productos.forEach((p) => prods.append(el('button', { class: 'chip' + (prod && prod.p.id === p.id ? ' activo' : ''), type: 'button',
+        onclick: () => ponerProd(p, prod && prod.p.id === p.id ? prod.cant + 1 : 1) }, p.nombre + ' ' + pesos(unidad(p)) + (p.stock != null ? ' · quedan ' + p.stock : ''))));
+      vaciar(prodSel); if (prod) prodSel.append(el('div', { class: 'fila entre tarjeta mt' }, el('strong', null, prod.cant + ' × ' + prod.p.nombre),
+        el('span', { class: 'fila' }, el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Uno menos', onclick: () => ponerProd(prod.p, prod.cant - 1) }, '−'),
+          el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Uno más', onclick: () => ponerProd(prod.p, prod.cant + 1) }, '+'),
+          el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Quitar producto', onclick: () => ponerProd(null, 0) }, '✕'))));
       vaciar(chips); cats.forEach((c) => chips.append(el('button', { type: 'button', class: 'chip' + (cat === c.nombre ? ' activo' : ''), onclick: () => { cat = c.nombre; pintarTodo(); } }, c.nombre)));
       chips.append(el('button', { type: 'button', class: 'chip', onclick: () => gestionarCategorias({ tipo, alCambiar: async (n) => { cats = await categoriasDe(tipo); if (n && cats.some((c) => c.nombre === n)) cat = n; else if (!cats.some((c) => c.nombre === cat)) cat = ''; pintarTodo(); } }) }, '＋ Nueva'));
       vaciar(medios); MEDIOS.forEach(([v, t]) => { const i = t.indexOf(' '), ico = i > 0 ? t.slice(0, i) : '➕', txt = i > 0 ? t.slice(i + 1) : t;
@@ -1780,9 +1802,11 @@
       if (!m || m < 1) return toast('Escribe un monto', { error: true });
       if (!cat) return toast('Elige una categoría', { error: true });
       guardar.disabled = true;
-      const mov = { k: 'caja', id: uuid(), tipo, monto: m, categoria: cat, descripcion: descIn.value.trim() || null, medio,
+      const mov = { k: 'caja', id: uuid(), tipo, monto: m, categoria: cat, descripcion: descIn.value.trim() || (prod ? prod.cant + ' × ' + prod.p.nombre : null), medio,
+        producto: prod ? prod.p.id : null, cantidad: prod ? prod.cant : null,
         fecha: fecha ? new Date(fecha + 'T' + new Date().toTimeString().slice(0, 8)).toISOString() : new Date().toISOString() };
       const p = { p_id: mov.id, p_tipo: tipo, p_monto: m, p_categoria: cat, p_descripcion: mov.descripcion, p_medio: medio, p_fecha: mov.fecha, p_confirmar_dup: false };
+      if (mov.producto) { p.p_producto = mov.producto; p.p_cantidad = mov.cantidad; }
       try {
         if (!navigator.onLine) throw new LC.ErrorApp('sin red', 'RED');
         let r = await conCarga(() => rpc('registrar_caja', p));
@@ -1791,6 +1815,7 @@
           r = await conCarga(() => rpc('registrar_caja', { ...p, p_confirmar_dup: true }));
         }
         if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+        if (mov.producto) cargarProductos().catch(() => {});
         location.hash = 'caja';
         toast((tipo === 'ingreso' ? 'Ingreso ' : 'Gasto ') + pesos(m) + ' ✓', { accion: { texto: 'Deshacer', fn: async () => {
           try { await rpc('anular_caja', { p_id: mov.id, p_motivo: 'Deshecho al instante' }); toast('Deshecho'); router(true); } catch (e) { error(e); }
@@ -1803,6 +1828,7 @@
     pintar(
       el('div', { class: 'fila mb' }, el('a', { class: 'btn-icono', href: '#anotar', style: 'text-decoration:none', 'aria-label': 'Volver' }, '←'),
         el('h2', { style: 'margin:0' }, tipo === 'ingreso' ? '🟢 Venta o ingreso' : '🔴 Gasto')),
+      S.productos.length ? el('div', null, el('h3', { class: 'mt' }, tipo === 'ingreso' ? 'Producto que vendiste' : 'Producto que compraste'), prods, prodSel) : null,
       pantalla,
       el('div', { class: 'teclado mt' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'].map((k) => el('button', { type: 'button', onclick: () => tecla(k), 'aria-label': k === '⌫' ? 'Borrar' : k === 'C' ? 'Limpiar' : k }, k))),
       el('div', { class: 'rapidos' }, ['+1000', '+5000', '+10000', '+20000'].map((k) => el('button', { class: 'chip', type: 'button', onclick: () => tecla(k) }, '+' + pesos(Number(k.slice(1)))))),
@@ -2150,7 +2176,7 @@
     const tot = pend.reduce((a, c) => a + c.monto, 0);
     const fila = (c) => el('div', { class: 'item' }, el('button', { type: 'button', class: 'crece', style: 'all:unset;cursor:pointer;flex:1;min-width:0', onclick: () => editarPagar(c) },
         el('div', { class: 'nom' }, c.proveedor), el('div', { class: 'sub', style: 'white-space:normal' }, el('strong', null, pesos(c.monto)), ' · ', el('span', { class: c.vence < hoy ? 'rojo' : c.vence === hoy ? 'naranjo' : '' }, (c.vence < hoy ? '⚠️ Venció ' : c.vence === hoy ? 'Vence hoy' : 'Vence ') + (c.vence === hoy ? '' : fechaCorta(c.vence))),
-          c.detalle ? ' · ' + c.detalle : '')),
+          c.detalle ? ' · ' + c.detalle : '', c.mensual ? ' · 🔁 mensual' : '')),
       el('button', { class: 'btn chico primario', type: 'button', style: 'flex:none', onclick: () => pagarCuenta(c) }, '✅ Pagar'));
     pintar(el('h2', null, '📤 Cuentas por pagar'), el('p', { class: 'sutil' }, 'Lo que le debes a tus proveedores. Te avisamos antes de que venza y al pagar queda como gasto en tu caja.'),
       el('div', { class: 'kpi mb' }, el('div', { class: 't' }, 'Debes en total'), el('div', { class: 'v rojo', id: 'cpTotal' }, pesos(tot)), el('div', { class: 't' }, pend.length + ' pendiente' + (pend.length === 1 ? '' : 's'))),
@@ -2163,13 +2189,15 @@
     c = c || { proveedor: '', detalle: '', monto: '', vence: hoyISO() };
     const pv = el('input', { id: 'cpProv', maxlength: 60, value: c.proveedor, placeholder: 'Ej: Distribuidora Sur' }), de = el('input', { id: 'cpDet', maxlength: 120, value: c.detalle || '', placeholder: 'Ej: Factura 1234' });
     const mo = el('input', { id: 'cpMonto', type: 'number', inputmode: 'numeric', value: c.monto }), ve = el('input', { id: 'cpVence', type: 'date', value: c.vence });
+    const me = el('input', { id: 'cpMensual', type: 'checkbox' }); me.checked = !!c.mensual;
     const cmp = (t, i) => el('div', { class: 'campo' }, el('label', { for: i.id }, t), i);
-    const r = await dialogo(c.id ? 'Editar cuenta' : 'Nueva cuenta por pagar', el('div', null, cmp('Proveedor', pv), cmp('Detalle (opcional)', de), cmp('Monto', mo), cmp('Vence el', ve)),
+    const r = await dialogo(c.id ? 'Editar cuenta' : 'Nueva cuenta por pagar', el('div', null, cmp('Proveedor', pv), cmp('Detalle (opcional)', de), cmp('Monto', mo), cmp('Vence el', ve),
+      el('label', { class: 'fila', style: 'gap:8px' }, me, '🔁 Recordar cada mes (al pagarla se crea la del mes siguiente)')),
       [{ texto: 'Cancelar', valor: null }].concat(c.id ? [{ texto: '🗑️ Borrar', valor: 'b' }] : [], [{ texto: 'Guardar', clase: 'primario', valor: 1 }]));
     if (!r) return;
     try {
       if (r === 'b') { if (!(await confirmar('¿Borrar esta cuenta por pagar?'))) return; await conCarga(() => rpc('cpp_borrar', { p_id: c.id })); toast('🗑️ Borrada'); }
-      else { await conCarga(() => rpc('cpp_guardar', { p_id: c.id || null, p_proveedor: pv.value.trim(), p_detalle: de.value.trim(), p_monto: Math.round(+mo.value), p_vence: ve.value || null })); toast('💾 Guardada'); }
+      else { await conCarga(() => rpc('cpp_guardar', { p_id: c.id || null, p_proveedor: pv.value.trim(), p_detalle: de.value.trim(), p_monto: Math.round(+mo.value), p_vence: ve.value || null, p_mensual: me.checked })); toast('💾 Guardada'); }
       vPagar();
     } catch (e) { error(e); }
   }

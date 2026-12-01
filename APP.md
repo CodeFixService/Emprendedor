@@ -2,6 +2,7 @@
 
 (Mapa completo pendiente: G42j.)
 
+- G175 b (1.21.147 · bd 88): 📦 #14+#12 productos.costo/stock (null = sin control) · guardar_producto(+p_costo,p_stock default -1 = no tocar) · registrar_caja(+p_producto,p_cantidad): venta −stock, gasto +stock, caja.producto/cantidad/costo_total · anular_caja devuelve stock · resumen_caja prod_ventas/prod_costo → #cjMargen · formCaja chips + #cjProd. Fiado con stock: pendiente. #15 cuentas_pagar.mensual + cpp_guardar(+p_mensual): al pagar crea la del mes siguiente (#cpMensual). Prueba: SaaS/pruebas/g175b.js.
 - G175 (1.21.146): 🐞 #17 Caja: los cobros de Me deben (movimientos abono, no anulados) sumaban en "Cobros de deudas" pero no salían en Movimientos → ahora salen como "Cobro · Nombre" (abren la ficha). Prueba: SaaS/pruebas/g175.js.
 - G171 (1.21.143 · bd 87): 💵 Cierre de caja → cierres_caja.retiro (💸 lo que sacaste al banco; no toca el balance) · cierre_guardar(p_dia,p_inicial,p_contado,p_nota,p_retiro default 0) · efectivo_dia + otros_abonos/otros_gastos (tarjeta 📲 aparte) · #ccComo #ccSinEf #ccDigital #ccRet #ccTodo #ccQueda. Prueba: SaaS/pruebas/g171.js.
 
