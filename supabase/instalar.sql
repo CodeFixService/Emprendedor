@@ -10318,3 +10318,17 @@ select 'Libreta instalada v' || (select valor from privado.config where clave = 
 create or replace function public.cfx_negocio_nombre_app(n uuid) returns text
 language sql stable security definer set search_path = public, pg_temp as $$ select nullif(trim(nombre), '') from public.negocios where id = n $$;
 revoke all on function public.cfx_negocio_nombre_app(uuid) from public, anon, authenticated;
+
+-- 🧹 Limpiar reporte (núcleo limpiar.js): solo el dueño. Borra el registro (fiados/abonos y caja) para empezar de cero.
+-- NO borra clientes, productos ni configuración. Los saldos de los clientes se recalculan (quedan según cuotas vigentes).
+create or replace function public.limpiar_reporte() returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_neg uuid := privado.mi_negocio(); n_m int; n_k int; c record;
+begin
+  if v_neg is null or privado.mi_rol() is distinct from 'dueno' then raise exception 'Solo el dueño puede limpiar el reporte'; end if;
+  delete from public.movimientos where negocio = v_neg; get diagnostics n_m = row_count;
+  delete from public.caja where negocio = v_neg; get diagnostics n_k = row_count;
+  for c in select id from public.clientes where negocio = v_neg loop perform privado.recalcular(c.id); end loop;
+  return jsonb_build_object('movimientos', n_m, 'caja', n_k);
+end $$;
+revoke all on function public.limpiar_reporte() from public, anon;
+grant execute on function public.limpiar_reporte() to authenticated;

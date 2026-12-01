@@ -1243,6 +1243,8 @@
         el('div', null, el('h3', null, 'Mayores deudores'), el('div', { class: 'lista' }, r.mayores_deudores.length ? r.mayores_deudores.map((x) => el('div', { class: 'item', style: 'cursor:default' }, avatar(x.nombre), el('span', { class: 'crece nom' }, x.nombre), el('span', { class: 'monto rojo' }, pesos(x.saldo)))) : el('div', { class: 'vacio' }, 'Nadie te debe 🎉'))),
         el('div', null, el('h3', null, 'Mejores pagadores'), prem() ? el('div', { class: 'lista' }, (r.mejores_pagadores || []).length ? r.mejores_pagadores.map((x) => el('div', { class: 'item', style: 'cursor:default' }, avatar(x.nombre), el('span', { class: 'crece nom' }, x.nombre), el('span', { class: 'monto verde' }, pesos(x.pagado)))) : el('div', { class: 'vacio' }, 'Sin pagos en este período.'))
           : conPro(el('button', { class: 'btn ancho', type: 'button' }, 'Ver mejores pagadores'), 'Los mejores pagadores y el gráfico diario son Pro.'))),
+      el('h3', { class: 'mt' }, 'Limpiar'),
+      (() => { const n = el('div', { class: 'sutil' }, 'Borra fiados, abonos y caja para empezar de cero. Clientes y productos quedan. '); window.CFX_LIMPIAR && CFX_LIMPIAR.boton(n, { nombre: 'Movimientos y caja', borrar: () => rpc('limpiar_reporte'), listo: async () => { await cargarClientes().catch(() => {}); vReportes(); } }); return n; })(),
       el('h3', { class: 'mt' }, 'Exportar'),
       el('div', { class: 'grid2' }, el('button', { class: 'btn', type: 'button', onclick: () => exportar('csv') }, '📄 CSV (todo)'),
         conPro(el('button', { class: 'btn', type: 'button', onclick: () => exportar('excel') }, '📗 Excel'), 'Exportar a Excel ordenado es Pro. El CSV es gratis.')));
