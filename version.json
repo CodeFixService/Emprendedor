@@ -1,6 +1,6 @@
 {
-  "version": "1.21.147",
+  "version": "1.21.148",
   "bd": 88,
   "funcion": "1.4.2",
-  "notas": "📦 G175: productos con costo y stock; se eligen al anotar ventas y gastos en Caja (descuenta/suma stock) y Caja muestra la ganancia. 💰 Cobros de Me deben salen en Movimientos. 🔁 Cuentas por pagar: opción recordar cada mes."
+  "notas": "🎨 G177 (núcleo 3.67): en computador ya no aparece el botón + redondo del menú lateral (se veía como un recuadro); si el + era un botón de la app, queda como una fila más con su nombre. En celular sigue igual."
 }
