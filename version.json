@@ -1,6 +1,6 @@
 {
-  "version": "1.21.148",
+  "version": "1.21.149",
   "bd": 88,
   "funcion": "1.4.2",
-  "notas": "🎨 G177 (núcleo 3.67): en computador ya no aparece el botón + redondo del menú lateral (se veía como un recuadro); si el + era un botón de la app, queda como una fila más con su nombre. En celular sigue igual."
+  "notas": "🎨 G177 (núcleo 3.68): el botón + del menú en computador vuelve como estaba, pero limpio: sin el recuadro que quedaba al tocarlo y sin perder el círculo al pasar el mouse."
 }
