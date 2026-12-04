@@ -99,29 +99,41 @@
   let ultimaLista = [];
   async function vNegocios(id) {
     if (id) { const d = await rpc('admin_negocios', { p_buscar: '', p_filtro: 'todos' }); const n = d.find((x) => x.id === id); history.replaceState(null, '', '#negocios'); if (n) { vNegocios(); return fichaNegocio(n); } }
-    const lista = el('div', { class: 'lista' });
-    const inp = el('input', { type: 'search', placeholder: '🔎 Nombre o correo', value: busca });
-    let t;
-    const cargar = async () => {
-      const d = await rpc('admin_negocios', { p_buscar: busca, p_filtro: filtro });
-      ultimaLista = d;
+    const lista = el('div', { class: 'lista' }), barra = el('div');
+    let t, fx = null, d = [], pedido = '';
+    // QA 1.8.32: barra universal (núcleo filtro.js). Texto y plan/estado van al servidor; rubro, fecha y orden filtran lo que llegó.
+    const acc = { texto: (n) => [n.nombre, n.email, n.rubro, n.whatsapp].filter(Boolean).join(' '), nombre: (n) => n.nombre, fecha: (n) => n.creado, f: () => (fx && fx.estado.g.f) || '',
+      rubro: (n) => n.rubro || '', clientes: (n) => n.clientes || 0, movs: (n) => n.movimientos_mes || 0, uso: (n) => Date.parse(n.ultimo_uso || 0) || 0 };
+    const pintarL = () => {
+      const l = fx ? fx.filtrar(d, acc) : d;
+      ultimaLista = l;
       vaciar(lista);
-      if (!d.length) lista.append(el('div', { class: 'vacio' }, 'Sin resultados.'));
-      d.forEach((n) => lista.append(el('button', { class: 'item', type: 'button', onclick: () => fichaNegocio(n) },
+      if (!l.length) lista.append(el('div', { class: 'vacio' }, d.length ? 'Ninguna billetera coincide.' : 'Sin resultados.'));
+      l.forEach((n) => lista.append(el('button', { class: 'item', type: 'button', onclick: () => fichaNegocio(n) },
         el('div', { class: 'avatar', style: 'background:' + LC.colorDe(n.nombre) }, LC.iniciales(n.nombre)),
         el('div', { class: 'crece' }, el('div', { class: 'nom' }, n.nombre, n.soporte ? ' 💬' : ''), el('div', { class: 'sub' }, n.email + ' · ' + n.clientes + ' clientes · ' + (n.movimientos_mes || 0) + ' mov/mes')),
         el('span', { class: 'tag ' + (n.estado !== 'activo' ? 'rojo' : { pro: 'premium', prueba: 'marca', free: '' }[n.plan]) }, n.estado !== 'activo' ? n.estado : PLAN[n.plan]))));
     };
-    inp.oninput = () => { busca = inp.value; clearTimeout(t); t = setTimeout(() => cargar().catch(error), 300); };
-    pintar(el('div', { class: 'fila entre mb' }, el('h2', { style: 'margin:0' }, 'Billeteras'), el('button', { class: 'btn chico primario', type: 'button', id: 'bCrearCta', onclick: crearCuenta }, '＋ Crear cuenta')), inp,
-      el('div', { class: 'chips mt' }, [['todos', 'Todas'], ['pro', '⭐ Pro'], ['prueba', 'En prueba'], ['free', 'Free'], ['vence', '⏳ Por vencer'], ['inactivos', '💤 Sin actividad 7 días'], ['suspendido', '⛔ Suspendidas'], ['eliminado', 'Por borrar']].map(([v, tx]) =>
-        el('button', { class: 'chip' + (filtro === v ? ' activo' : ''), type: 'button', onclick: () => { filtro = v; vNegocios(); } }, tx))),
+    const cargar = async () => {
+      const e = fx ? fx.estado : { q: busca, g: { f: filtro === 'todos' ? '' : filtro } };
+      busca = e.q || ''; filtro = e.g.f || 'todos'; pedido = busca + '|' + filtro;
+      d = await rpc('admin_negocios', { p_buscar: busca, p_filtro: filtro });
+      pintarL();
+    };
+    let listo = false;
+    if (window.CFX_FILTRO) fx = CFX_FILTRO.montar(barra, { buscar: 'Nombre, correo o rubro…', clave: 'bil-adm-negocios',
+      grupos: [{ k: 'f', t: 'Plan y estado', todos: 'Todas', op: [['pro', '⭐ Pro'], ['prueba', 'En prueba'], ['free', 'Free'], ['vence', '⏳ Por vencer'], ['inactivos', '💤 Sin actividad 7 días'], ['suspendido', '⛔ Suspendidas'], ['eliminado', 'Por borrar']] },
+        { k: 'rubro', t: 'Rubro', auto: true }],
+      fecha: true, orden: [['', 'Como vienen'], ['az', 'A–Z'], ['clientes', 'Más clientes'], ['movs', 'Más movimientos del mes'], ['uso', 'Uso más reciente']],
+      alCambiar: (e) => { if (!listo) return; if ((e.q || '') + '|' + (e.g.f || 'todos') !== pedido) { clearTimeout(t); t = setTimeout(() => cargar().catch(error), 300); } else pintarL(); } });
+    pintar(el('div', { class: 'fila entre mb' }, el('h2', { style: 'margin:0' }, 'Billeteras'), el('button', { class: 'btn chico primario', type: 'button', id: 'bCrearCta', onclick: crearCuenta }, '＋ Crear cuenta')), barra,
       lista,
       el('button', { class: 'btn ancho mt', type: 'button', onclick: () => {
         LC.descargar('billeteras-' + LC.hoyISO() + '.csv', LC.csv(ultimaLista, [{ t: 'Negocio', v: (n) => n.nombre }, { t: 'Correo', v: (n) => n.email }, { t: 'WhatsApp', v: (n) => n.whatsapp || '' },
           { t: 'Rubro', v: (n) => n.rubro }, { t: 'Plan', v: (n) => PLAN[n.plan] }, { t: 'Activación pagada', v: (n) => n.activado ? 'Sí' : 'No' }, { t: 'Prueba hasta', v: (n) => n.prueba_hasta || '' },
           { t: 'Pro hasta', v: (n) => n.premium_hasta || '' }, { t: 'Clientes', v: (n) => n.clientes }, { t: 'Movimientos del mes', v: (n) => n.movimientos_mes || 0 }, { t: 'Último uso', v: (n) => n.ultimo_uso || '' }, { t: 'Creada', v: (n) => n.creado }]));
       } }, '📄 Exportar lista (CSV)'));
+    listo = true;
     await cargar();
   }
   async function fichaNegocio(n) {

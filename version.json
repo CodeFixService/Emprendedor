@@ -1,6 +1,6 @@
 {
-  "version": "1.21.153",
+  "version": "1.21.154",
   "bd": 88,
   "funcion": "1.4.2",
-  "notas": "🎨 Ícono: el ingreso y la barra de arriba muestran el ícono nuevo de la app (o tu logo si lo subiste); las otras apps de CodeFix se ven con su ícono real."
+  "notas": "🔎 Buscar y filtrar: Clientes (estado, atraso, orden), Movimientos, Caja del mes (tipo, categoría, medio), Comprobantes, Productos, Por pagar y Cobranza con la misma barra."
 }
