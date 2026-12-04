@@ -52,6 +52,8 @@ small, .sutil { color: var(--texto-2); font-size: .85em; }
 .barra-sup h1 { font-size: 1.15em; margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .logo-mini { width: 34px; height: 34px; border-radius: 10px; background: var(--marca); color: #fff; display: grid; place-items: center; font-weight: 800; flex: none; overflow: hidden; }
 .logo-mini img { width: 100%; height: 100%; object-fit: cover; }
+/* Ícono real de la app (icons/icon-192.png) en la cabecera y el ingreso (antes: "LC" o las iniciales del negocio). */
+.logo-mini.app-logo { background: #0b1020 url(../icons/icon-192.png) center / cover no-repeat; color: transparent; }
 .nav {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 30; background: var(--tarjeta); border-top: 1px solid var(--borde);
   display: grid; grid-template-columns: repeat(var(--nav-n, 5), 1fr); padding: 6px 2px calc(6px + env(safe-area-inset-bottom));

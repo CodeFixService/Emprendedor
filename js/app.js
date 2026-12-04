@@ -80,7 +80,7 @@
     S.neg = st.negocio;
     $('#titulo').textContent = S.neg.nombre;
     const logo = vaciar($('#logoNeg'));
-    logo.classList.remove('emoji'); logo.append(iniciales(S.neg.nombre));  // G148: sin ícono
+    logo.classList.remove('emoji'); logo.classList.add('app-logo');  // ícono real de la app (antes: iniciales del negocio; G148: sin emoji)
     LC.aplicarColor(S.neg.color);
     const p = st.pendientes || {};
     const nAv = p.avisos || 0; $('#badgeAvisos').textContent = nAv > 9 ? '9+' : nAv; $('#badgeAvisos').classList.toggle('oculto', !nAv);

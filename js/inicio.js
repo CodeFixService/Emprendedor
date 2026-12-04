@@ -68,7 +68,7 @@
   function mostrar(...nodos) {
     portada.classList.add('oculto'); cuenta.classList.remove('oculto'); vaciar(cuenta);
     cuenta.append(el('div', { class: 'fila mb' }, el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Volver', onclick: () => { location.hash = ''; } }, '←'),
-      el('div', { class: 'logo-mini' }, 'LC'), el('strong', null, 'Libreta de Cobros')), ...nodos);
+      el('div', { class: 'logo-mini app-logo', 'aria-hidden': 'true' }), el('strong', null, 'Libreta de Cobros')), ...nodos);
     window.scrollTo(0, 0);
   }
   function verPortada() { cuenta.classList.add('oculto'); portada.classList.remove('oculto'); }
