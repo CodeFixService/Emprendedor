@@ -33,7 +33,7 @@
 ## 🔁 G162 (1.21.137 · bd 84, núcleo 3.56)
 - Más → 🔁 Cobros recurrentes (#recurrentes, vRecurrentes) = núcleo recurrente.js con S.clientes (nombre + WhatsApp, sin cuenta) y S.productos. Módulo 'suscripciones' en cfx_modulos_app · gancho cfx_negocio_nombre_app (negocios.nombre). Prueba g162b.js.
 
-## 📱 G164 b (1.21.154 · bd 89, núcleo 3.82)
+## 📱 G164 b (1.21.155 · bd 89, núcleo 3.83)
 - ✏️ Nombre propio de cada equipo (⚙️ Mi cuenta → Avanzado → 📱 Mis equipos → ✏️). 📱 Equipos extra a la venta: tarjeta **Más equipos conectados** arriba de 🧩 Módulos y en Mis equipos (+1/+3/+5, precio por equipo desde el CM, $500 por defecto). Todo en el núcleo (equipos.js, equipos.sql); la app no tiene código propio.
 
 ## 📱 G164 (1.21.142 · bd 86, núcleo 3.62)

@@ -301,58 +301,55 @@
 
   const avatar = (n) => el('div', { class: 'avatar', style: 'background:' + colorDe(n) }, iniciales(n));
 
+  // QA 1.8.31: barra universal (pantalla) para listas cortas: aparece desde 6 elementos.
+  const fxMin = (en, items, cfg) => { const n = el('div'); if (window.CFX_FILTRO) setTimeout(() => { if (n.isConnected) CFX_FILTRO.montar(n, Object.assign({ en, items, min: 6, vacio: 'Nada coincide' }, cfg)); }, 0); return n; };
   // ================= CLIENTES =================
   const FILTROS = [['todos', 'Todos'], ['deben', 'Deben'], ['atrasados', 'Atrasados'], ['vence', 'Vencen pronto'], ['aldia', 'Al día'], ['solocobro', 'Solo cobro'], ['fuera', 'Fuera del plan'], ['reclamos', 'Con reclamo'], ['archivados', 'Archivados']];
-  let filtroCli = 'todos', ordenCli = 'deuda', buscaCli = '';
+  // QA 1.8.28: barra universal del núcleo (modo datos) en vez de buscador + chips + selector de orden. "Con reclamo" trae los reclamados al elegirlo.
+  let reclamados = null;
+  const cargarReclamados = async () => {
+    const { data } = await sb.from('movimientos').select('cliente').eq('confirmacion', 'reclamado').is('respuesta', null).is('anulado_at', null);
+    reclamados = new Set((data || []).map((x) => x.cliente));
+  };
   async function vClientes(arg) {
     if (arg === 'nuevo') { history.replaceState(null, '', '#clientes'); setTimeout(() => formCliente(), 50); }
-    else if (arg && FILTROS.some((f) => f[0] === arg)) filtroCli = arg;
-    let reclamados = new Set();
-    if (filtroCli === 'reclamos') {
-      const { data } = await sb.from('movimientos').select('cliente').eq('confirmacion', 'reclamado').is('respuesta', null).is('anulado_at', null);
-      reclamados = new Set((data || []).map((x) => x.cliente));
-    }
+    reclamados = null;  // se vuelven a traer si se elige "Con reclamo"
     const lim = S.st.limites.clientes;
     const activos = S.clientes.filter((c) => c.estado === 'activo' && !c.fuera_de_plan).length;
-    const busc = el('input', { type: 'search', placeholder: '🔎 Buscar por nombre, apodo o teléfono', value: buscaCli, 'aria-label': 'Buscar' });
-    const lista = el('div', { class: 'lista' });
-    const orden = el('select', { 'aria-label': 'Ordenar', style: 'width:auto;min-height:38px' },
-      [['deuda', 'Mayor deuda'], ['atraso', 'Más atrasado'], ['nombre', 'Nombre'], ['reciente', 'Último movimiento']].map(([v, t]) => el('option', { value: v, selected: v === ordenCli }, t)));
+    const lista = el('div', { class: 'lista' }), barra = el('div');
     const hoy = hoyISO(), en3 = sumarDias(hoy, 3);
-    const pasa = (c) => {
-      switch (filtroCli) {
-        case 'deben': return c.saldo > 0 && c.estado !== 'archivado';
-        case 'atrasados': return c.saldo > 0 && c.atrasado;
-        case 'vence': return c.saldo > 0 && c.prox_venc && c.prox_venc >= hoy && c.prox_venc <= en3;
-        case 'aldia': return c.saldo <= 0 && c.estado === 'activo';
-        case 'solocobro': return c.bloqueado || c.fuera_de_plan;
-        case 'fuera': return c.fuera_de_plan;
-        case 'reclamos': return reclamados.has(c.id);
-        case 'archivados': return c.estado === 'archivado';
-        default: return c.estado !== 'archivado';
-      }
-    };
+    const estados = (c) => [c.saldo > 0 && c.estado !== 'archivado' && 'deben', c.saldo > 0 && c.atrasado && 'atrasados', c.saldo > 0 && c.prox_venc && c.prox_venc >= hoy && c.prox_venc <= en3 && 'vence',
+      c.saldo <= 0 && c.estado === 'activo' && 'aldia', (c.bloqueado || c.fuera_de_plan) && 'solocobro', c.fuera_de_plan && 'fuera', reclamados && reclamados.has(c.id) && 'reclamos',
+      c.estado === 'archivado' && 'archivados'].filter(Boolean);
+    const acc = { texto: (c) => [c.nombre, c.apodo, c.telefono, (c.telefono || '').replace(/\D/g, '')].filter(Boolean).join(' '), nombre: (c) => c.nombre, est: estados,
+      atraso: (c) => (c.saldo > 0 && c.prox_venc ? Date.parse(c.prox_venc) : 9e15), reciente: (c) => Date.parse(c.ultimo_mov || 0) || 0 };
+    let fx = null, listo = false;
     const pintarLista = () => {
-      const q = norm(buscaCli), qd = buscaCli.replace(/\D/g, '');
-      let l = S.clientes.filter(pasa).filter((c) => !q || norm(c.nombre).includes(q) || norm(c.apodo).includes(q) || (qd.length >= 3 && (c.telefono || '').includes(qd)));
-      const cmp = { deuda: (a, b) => b.saldo - a.saldo, atraso: (a, b) => (a.prox_venc || '9') < (b.prox_venc || '9') ? -1 : 1, nombre: (a, b) => a.nombre.localeCompare(b.nombre), reciente: (a, b) => (b.ultimo_mov || '') > (a.ultimo_mov || '') ? 1 : -1 }[ordenCli];
-      l = l.sort(cmp);
+      const e = fx ? fx.estado : { g: {} };
+      const base = S.clientes.filter((c) => e.g.est || c.estado !== 'archivado').slice().sort((a, b) => b.saldo - a.saldo);  // "Todos" = sin archivados; por defecto, mayor deuda
+      const l = fx ? fx.filtrar(base, acc) : base;
       vaciar(lista);
-      if (!l.length) lista.append(el('div', { class: 'vacio' }, el('span', { class: 'ico' }, '👥'), S.clientes.length ? 'No hay clientes con este filtro.' : 'Aún no tienes clientes. Toca ＋ para agregar el primero.'));
+      if (!l.length) lista.append(el('div', { class: 'vacio' }, el('span', { class: 'ico' }, '👥'), S.clientes.length ? 'Ningún cliente coincide.' : 'Aún no tienes clientes. Toca ＋ para agregar el primero.'));
       for (const c of l.slice(0, 300)) lista.append(filaCliente(c));
       if (l.length > 300) lista.append(el('div', { class: 'vacio' }, 'Mostrando 300 de ' + l.length + '. Usa el buscador.'));
     };
-    busc.oninput = () => { buscaCli = busc.value; pintarLista(); };
-    orden.onchange = () => { ordenCli = orden.value; pintarLista(); };
+    if (window.CFX_FILTRO) {
+      fx = CFX_FILTRO.montar(barra, { buscar: 'Buscar cliente…', clave: 'bil-clientes',
+        grupos: [{ k: 'est', t: 'Estado', op: FILTROS.filter((f) => f[0] !== 'todos' && (f[0] !== 'fuera' || S.st.uso.fuera_de_plan)) }],
+        orden: [['', 'Mayor deuda'], ['atraso', 'Más atrasado', 'asc'], ['az', 'Nombre'], ['reciente', 'Último movimiento']],
+        alElegir: (k, v) => (k === 'est' && v === 'reclamos' && !reclamados ? cargarReclamados() : null),
+        alCambiar: () => { if (listo) pintarLista(); } });
+      if (arg && arg !== 'todos' && FILTROS.some((f) => f[0] === arg)) { fx.estado.g.est = arg; fx.refrescar(); }
+      if (fx.estado.g.est === 'reclamos' && !reclamados) await cargarReclamados();
+    }
+    listo = true;
     pintar(
       el('div', { class: 'fila entre mb' }, el('h2', { style: 'margin:0' }, 'Clientes'),
         el('div', { class: 'fila', style: 'gap:8px;align-items:center' },
           lim ? el('span', { class: 'tag ' + (activos >= lim ? 'rojo' : activos >= lim * 0.8 ? 'naranjo' : '') }, activos + ' de ' + lim + ' (Normal)') : el('span', { class: 'tag premium' }, 'Ilimitados'),
           // Arriba junto al título (flotando tapaba la lista).
           el('button', { class: 'btn primario chico', type: 'button', 'aria-label': 'Nuevo cliente', onclick: () => formCliente() }, '＋ Cliente'))),
-      busc,
-      el('div', { class: 'chips mt' }, FILTROS.filter((f) => f[0] !== 'fuera' || S.st.uso.fuera_de_plan).map(([v, t]) => el('button', { class: 'chip' + (filtroCli === v ? ' activo' : ''), type: 'button', onclick: () => { filtroCli = v; vClientes(); } }, t))),
-      el('div', { class: 'fila entre mb' }, el('span', { class: 'sutil' }, 'Ordenar por'), orden),
+      barra,
       lista, esDueno() ? planillaClientes() : el('span'));
     pintarLista();
   }
@@ -560,10 +557,19 @@
     const pend = cola().filter((m) => m.cliente === c.id);
     vaciar(cuerpo);
     if (!data.length && !pend.length) { cuerpo.append(el('div', { class: 'lista' }, el('div', { class: 'vacio' }, el('span', { class: 'ico' }, '📒'), 'Sin movimientos todavía.'))); return; }
-    const chat = el('div', { class: 'chat' });
-    for (const m of pend) chat.append(el('div', { class: 'burbuja ' + (m.tipo === 'cargo' ? 'cargo' : 'abono') }, el('div', { class: 'm' }, pesos(m.monto)), el('div', { class: 'd' }, m.descripcion || (m.tipo === 'cargo' ? 'Fiado' : 'Abono')), el('div', { class: 'meta' }, '⏳ Por subir' + (m.error ? ' · ❌ ' + m.error : ''))));
-    let dia = '';
-    for (const m of data) {
+    const chat = el('div', { class: 'chat' }), barra = el('div');
+    // QA 1.8.29: barra universal (modo datos, desde 6 movimientos): tipo, medio, estado y fecha. Lo "por subir" siempre se ve arriba.
+    const tipoM = (m) => (m.tipo === 'cargo' ? (m.venta ? 'venta' : 'fiado') : m.tipo);
+    const accM = { texto: (m) => [m.descripcion, m.medio, m.reclamo_motivo].filter(Boolean).join(' '), nombre: (m) => m.descripcion || '', fecha: (m) => m.fecha, tipo: tipoM, medio: (m) => (m.tipo === 'abono' ? m.medio || '' : ''),
+      est: (m) => [m.anulado_at ? 'anulado' : 'vigente', !m.anulado_at && m.confirmacion === 'reclamado' && 'reclamado'].filter(Boolean), monto: (m) => m.monto };
+    let fxM = null;
+    const pintarMovs = () => {
+      vaciar(chat);
+      for (const m of pend) chat.append(el('div', { class: 'burbuja ' + (m.tipo === 'cargo' ? 'cargo' : 'abono') }, el('div', { class: 'm' }, pesos(m.monto)), el('div', { class: 'd' }, m.descripcion || (m.tipo === 'cargo' ? 'Fiado' : 'Abono')), el('div', { class: 'meta' }, '⏳ Por subir' + (m.error ? ' · ❌ ' + m.error : ''))));
+      let dia = '';
+      const L = fxM ? fxM.filtrar(data, accM) : data;
+      if (!L.length) chat.append(el('div', { class: 'vacio' }, 'Ningún movimiento coincide.'));
+      for (const m of L) {
       const d = fechaLarga(m.fecha);
       if (d !== dia) { chat.append(el('div', { class: 'dia' }, d)); dia = d; }
       const tipo = m.tipo === 'cargo' || (m.tipo === 'ajuste' && m.signo === 1) ? 'cargo' : m.tipo === 'abono' ? 'abono' : 'ajuste';
@@ -582,9 +588,17 @@
           : el('div', { class: 'fila', style: 'gap:6px;margin-top:6px;flex-wrap:wrap' }, ep.pagado > 0 ? el('span', { class: 'meta' }, 'Abonado ' + pesos(ep.pagado) + ' · falta ' + pesos(ep.monto - ep.pagado)) : null,
             el('button', { class: 'btn chico verde', type: 'button', onclick: (ev) => { ev.stopPropagation(); pagarFiado(m, c); } }, '✅ Ya me pagó'))) : null);
       chat.append(b);
-    }
-    if (!prem()) chat.append(el('p', { class: 'sutil centro' }, 'En el plan Free ves los últimos 6 meses. El saldo siempre es exacto.'));
-    cuerpo.append(chat);
+      }
+      if (!prem()) chat.append(el('p', { class: 'sutil centro' }, 'En el plan Free ves los últimos 6 meses. El saldo siempre es exacto.'));
+    };
+    let listo = false;
+    if (window.CFX_FILTRO) fxM = CFX_FILTRO.montar(barra, { buscar: 'Buscar movimiento…', clave: 'bil-movs', min: 6,
+      grupos: [{ k: 'tipo', t: 'Tipo', op: [['fiado', 'Fiado'], ['venta', 'Venta en cuotas'], ['abono', 'Abono'], ['ajuste', 'Ajuste']] }, { k: 'medio', t: 'Medio', auto: true },
+        { k: 'est', t: 'Estado', op: [['vigente', 'Vigente'], ['anulado', 'Anulado'], ['reclamado', '⚠️ Con reclamo']] }],
+      fecha: true, orden: [['', 'Recientes'], ['antiguo', 'Antiguos'], ['monto', 'Mayor monto']], alCambiar: () => { if (listo) pintarMovs(); } });
+    listo = true;
+    pintarMovs();
+    cuerpo.append(barra, chat);
   }
 
   async function menuMovimiento(m, c, ep) {
@@ -1165,7 +1179,7 @@
             el('button', { class: 'btn chico mt', type: 'button', onclick: () => bajarFoto(u.signedUrl, 'comprobante-' + c.nombre + '-' + k.fecha) }, '⬇️ Descargar'));
         });
       }
-      lista.append(el('div', { class: 'tarjeta' },
+      lista.append(el('div', { class: 'tarjeta', 'data-cp': k.id, 'data-cfx-est': k.estado, 'data-cfx-nombre': c.nombre, 'data-cfx-fecha': k.creado, 'data-cfx-monto': k.monto, 'data-cfx-buscar': k.comentario || '' },
         el('div', { class: 'fila entre' }, el('strong', null, c.nombre), el('span', { class: 'tag ' + (k.estado === 'aprobado' ? 'verde' : k.estado === 'rechazado' ? 'rojo' : 'naranjo') }, k.estado)),
         el('div', { class: 'saldo-gigante', style: 'font-size:1.6em' }, pesos(k.monto)),
         el('div', { class: 'sutil' }, 'Transferencia del ' + fechaCorta(k.fecha) + ' · enviado ' + fechaHora(k.creado)),
@@ -1178,7 +1192,10 @@
     }
     pintar(el('div', { class: 'fila entre mb' }, el('h2', { style: 'margin:0' }, 'Comprobantes'),
       el('a', { class: 'btn chico', href: todos ? '#comprobantes' : '#comprobantes/todos' }, todos ? 'Solo pendientes' : 'Ver todos')),
-    el('p', { class: 'sutil' }, 'Antes de aprobar, revisa que la plata haya llegado a tu cuenta. Las fotos se borran solas a los ' + (S.st.config.dias_comprobantes || 30) + ' días.'), lista,
+    el('p', { class: 'sutil' }, 'Antes de aprobar, revisa que la plata haya llegado a tu cuenta. Las fotos se borran solas a los ' + (S.st.config.dias_comprobantes || 30) + ' días.'),
+    fxMin(lista, '[data-cp]', { buscar: 'Buscar calificación…', clave: 'bil-comprobantes', fecha: true, orden: [['', 'Recientes'], ['antiguo', 'Antiguos'], ['monto', 'Mayor monto']],
+      grupos: [{ k: 'est', t: 'Estado', op: [['pendiente', 'Por revisar'], ['aprobado', 'Aprobado'], ['rechazado', 'Rechazado']] }],
+      alElegir: (k, v) => { if (k === 'est' && v && v !== 'pendiente' && !todos) location.hash = '#comprobantes/todos'; } }), lista,
     esDueno() ? el('button', { class: 'btn texto ancho mt', type: 'button', onclick: async () => {
       if (!await confirmar('Limpiar comprobantes', 'Se borran las fotos de los comprobantes ya revisados. Los pagos quedan registrados.', 'Limpiar', 'rojo')) return;
       try { const n = await conCarga(() => rpc('limpiar_comprobantes')); toast(n + ' foto(s) borradas ✓'); vComprobantes(arg); } catch (e) { error(e); }
@@ -1349,7 +1366,8 @@
     const mover = async (i, d) => { const ids = S.productos.map((p) => p.id); const j = i + d; if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; try { await rpc('ordenar_productos', { p_ids: ids }); vProductos(); } catch (e) { error(e); } };
     pintar(el('div', { class: 'fila entre mb' }, el('h2', { style: 'margin:0' }, 'Productos frecuentes'), el('span', { class: 'tag' }, S.productos.length + ' de ' + lim)),
       el('p', { class: 'sutil' }, 'Aparecen como botones al anotar un fiado, una venta o un gasto: tocas "Pan $1.500" y listo.'),
-      el('div', { class: 'lista' }, S.productos.length ? S.productos.map((p, i) => el('div', { class: 'item', style: 'cursor:default' },
+      el('div', { class: 'lista', id: 'prodL' }, S.productos.length ? S.productos.map((p, i) => el('div', { class: 'item', style: 'cursor:default', 'data-pr': p.id, 'data-cfx-nombre': p.nombre, 'data-cfx-precio': p.precio,
+        'data-cfx-barato': p.precio, 'data-cfx-stock': p.stock == null ? 'sinctrl' : p.stock <= 0 ? 'agotado' : 'con' },
         el('div', { class: 'crece' }, el('div', { class: 'nom' }, p.nombre), el('div', { class: 'sub' }, pesos(p.precio) + (p.costo != null ? ' · costo ' + pesos(p.costo) + ' · ganas ' + pesos(p.precio - p.costo) + (p.precio ? ' (' + Math.round((p.precio - p.costo) * 100 / p.precio) + '%)' : '') : '')),
           p.stock != null ? el('div', { class: 'sub' + (p.stock <= 0 ? ' rojo' : '') }, 'Stock: ' + p.stock) : null),
         el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Subir', onclick: () => mover(i, -1) }, '↑'),
@@ -1357,6 +1375,9 @@
         el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Borrar', onclick: async () => { if (await confirmar('Borrar producto', '¿Borrar ' + p.nombre + '?', 'Borrar', 'rojo')) { await rpc('borrar_producto', { p_id: p.id }).catch(error); vProductos(); } } }, '🗑️')))
         : el('div', { class: 'vacio' }, 'Sin productos todavía.')),
       el('button', { class: 'btn primario ancho', type: 'button', onclick: () => editar(null) }, '＋ Agregar producto'));
+    const lp = document.getElementById('prodL');
+    if (lp) lp.before(fxMin(lp, '[data-pr]', { buscar: 'Buscar producto…', clave: 'bil-productos', grupos: [{ k: 'stock', t: 'Stock', op: [['con', 'Con stock'], ['agotado', 'Agotado'], ['sinctrl', 'Sin control de stock']] }],
+      orden: [['', 'Como los ordenaste'], ['az', 'A–Z'], ['precio', 'Mayor precio'], ['barato', 'Menor precio', 'asc']] }));
   }
 
   // ================= AYUDANTES =================
@@ -1658,12 +1679,22 @@
     const gastos = rc.por_categoria.filter((x) => x.tipo === 'gasto'), ingresos = rc.por_categoria.filter((x) => x.tipo === 'ingreso');
     const maxG = Math.max(1, ...gastos.map((x) => x.monto)), maxI = Math.max(1, ...ingresos.map((x) => x.monto), rc.cobros);
     const esMesActual = m0 === mesISO(hoyISO());
-    const movs = el('div', { class: 'lista' });
+    const movs = el('div', { class: 'lista' }), barraCj = el('div');
     const pend = cola().filter((x) => x.k === 'caja');
+    // QA 1.8.30: barra universal (modo datos) sobre los movimientos del mes: tipo, categoría (todas), medio y orden.
+    const [catG, catI] = await Promise.all([categoriasDe('gasto'), categoriasDe('ingreso')]).catch(() => [[], []]);
+    const opCat = [...new Set([...catI, ...catG].map((x) => x.nombre))].map((n) => [n, n]);
+    const accCj = { texto: (k) => [k.categoria, k.descripcion, k.medio, k.cobro && (cliente(k.cliente) || {}).nombre].filter(Boolean).join(' '), nombre: (k) => k.categoria || k.descripcion || '',
+      fecha: (k) => k.fecha, tipo: (k) => (k.cobro ? 'cobro' : k.tipo), cat: (k) => (k.cobro ? '' : k.categoria), medio: (k) => k.medio || 'efectivo', monto: (k) => k.monto };
+    let fxCj = null, listoCj = false;
+    const pintarCj = () => {
+    vaciar(movs);
+    const filasV = fxCj ? fxCj.filtrar(filas, accCj) : filas;
     if (!filas.length && !pend.length) movs.append(el('div', { class: 'vacio' }, el('span', { class: 'ico' }, '💰'), 'Sin ingresos ni gastos este mes.'));
+    else if (!filasV.length) movs.append(el('div', { class: 'vacio' }, 'Ningún movimiento coincide.'));
     pend.forEach((k) => movs.append(el('div', { class: 'item', style: 'cursor:default' }, el('div', { class: 'crece' }, el('div', { class: 'nom' }, k.categoria), el('div', { class: 'sub' }, '⏳ Por subir')),
       el('div', { class: 'monto ' + (k.tipo === 'ingreso' ? 'verde' : 'rojo') }, (k.tipo === 'ingreso' ? '+' : '−') + pesos(k.monto)))));
-    filas.forEach((k) => movs.append(k.cobro ? el('a', { class: 'item', href: '#cliente/' + k.cliente, style: 'color:inherit;text-decoration:none' },
+    filasV.forEach((k) => movs.append(k.cobro ? el('a', { class: 'item', href: '#cliente/' + k.cliente, style: 'color:inherit;text-decoration:none' },
       el('div', { class: 'avatar', style: 'background:var(--ok)' }, '＋'),
       el('div', { class: 'crece' }, el('div', { class: 'nom' }, 'Cobro · ' + ((cliente(k.cliente) || {}).nombre || 'Cliente') + (k.descripcion ? ' · ' + k.descripcion : '')),
         el('div', { class: 'sub' }, fechaCorta(k.fecha) + ' ' + hora(k.fecha) + ' · ' + (k.medio || 'efectivo') + ' · Me deben')),
@@ -1672,6 +1703,13 @@
       el('div', { class: 'crece' }, el('div', { class: 'nom', style: k.anulado_at ? 'text-decoration:line-through' : '' }, k.categoria + (k.descripcion ? ' · ' + k.descripcion : '')),
         el('div', { class: 'sub' }, fechaCorta(k.fecha) + ' ' + hora(k.fecha) + ' · ' + k.medio + (k.anulado_at ? ' · anulado' : ''))),
       el('div', { class: 'monto ' + (k.tipo === 'ingreso' ? 'verde' : 'rojo') }, (k.tipo === 'ingreso' ? '+' : '−') + pesos(k.monto)))));
+    };
+    if (window.CFX_FILTRO) fxCj = CFX_FILTRO.montar(barraCj, { buscar: 'Buscar movimiento…', clave: 'bil-caja',
+      grupos: [{ k: 'tipo', t: 'Tipo', op: [['ingreso', 'Ingreso'], ['gasto', 'Gasto'], ['cobro', 'Cobro de deuda']] }, { k: 'cat', t: 'Categoría', todos: 'Todas', op: opCat, auto: true },
+        { k: 'medio', t: 'Medio', op: [['efectivo', 'Efectivo'], ['transferencia', 'Transferencia'], ['tarjeta', 'Tarjeta'], ['otro', 'Otro']], auto: true }],
+      orden: [['', 'Recientes'], ['antiguo', 'Antiguos'], ['monto', 'Mayor monto']], alCambiar: () => { if (listoCj) pintarCj(); } });
+    listoCj = true;
+    pintarCj();
     const barraCat = (x, max, ing) => el('div', { class: 'cat-barra' + (ing ? ' ing' : '') }, el('span', { class: 'cortar' }, x.categoria), el('strong', null, pesos(x.monto)),
       el('div', { class: 'barra' }, el('i', { style: 'width:' + Math.round(x.monto * 100 / max) + '%' })));
     pintar(
@@ -1701,7 +1739,7 @@
           !ingresos.length && !rc.cobros ? el('p', { class: 'sutil' }, 'Sin ingresos este mes.') : null,
           rc.fiado ? el('p', { class: 'sutil mt' }, 'Además fiaste ' + pesos(rc.fiado) + ' este mes (plata por cobrar).') : null)),
       el('div', { class: 'fila entre mt' }, el('h3', { style: 'margin:0' }, 'Movimientos'), el('button', { class: 'btn chico', type: 'button', onclick: gestionarCategorias }, '🏷️ Categorías')),
-      el('div', { class: 'mt' }, movs));
+      el('div', { class: 'mt' }, barraCj, movs));
   }
 
   function tarjetaMetas(rc) {
@@ -1866,11 +1904,15 @@
     const clave = 'lc-lote-' + S.uid + '-' + hoyISO();
     const enviados = new Set(local.get(clave, []));
     const total = lista.reduce((a, x) => a + x.saldo, 0);
+    // QA 1.8.31: barra universal (desde 6): Atrasado · Vence pronto + buscar; una sección sin resultados se esconde con su título.
+    const en7 = sumarDias(hoyISO(), 7);
+    const fxC = (x) => ({ 'data-cb': x.id, 'data-cfx-atr': x.atrasado ? 'atrasado' : x.prox_venc && x.prox_venc <= en7 ? 'pronto' : 'otro', 'data-cfx-nombre': x.nombre, 'data-cfx-monto': x.saldo, 'data-cfx-buscar': x.telefono || '' });
+    let fxCb = null;
     const tonos = el('div', { class: 'segmento' }), cuerpo = el('div');
     const fila = (x) => {
       const c = cliente(x.id) || { ...x, link_codigo: '' };
       const hecho = enviados.has(x.id);
-      return el('div', { class: 'item', style: 'cursor:default' + (hecho ? ';opacity:.55' : '') }, avatar(x.nombre),
+      return el('div', Object.assign({ class: 'item', style: 'cursor:default' + (hecho ? ';opacity:.55' : '') }, fxC(x)), avatar(x.nombre),
         el('a', { class: 'crece', href: '#cliente/' + x.id, style: 'color:inherit;text-decoration:none' }, el('div', { class: 'nom' }, x.nombre),
           el('div', { class: 'sub ' + (x.atrasado ? 'rojo' : '') }, (cuotas[x.id] ? 'Cuota ' + cuotas[x.id].numero + ' de ' + cuotas[x.id].n + ': ' + pesos(cuotas[x.id].pendiente) + ' · debe ' : '') + pesos(x.saldo) + (x.atrasado ? ' · atrasado' : x.prox_venc ? ' · vence ' + fechaCorta(x.prox_venc) : ''))),
         hecho ? el('span', { class: 'tag verde' }, 'Enviado ✓') : el('button', { class: 'btn chico wsp', type: 'button', onclick: async (e) => {
@@ -1892,17 +1934,23 @@
       vaciar(cuerpo).append(...[
         el('h3', null, 'Puedes cobrar hoy (' + hoy.length + ')'),
         el('div', { class: 'lista' }, hoy.length ? hoy.map(fila) : el('div', { class: 'vacio' }, 'Nadie para hoy. ' + (lista.length ? 'Mira abajo cuándo puedes volver a cobrar.' : '🎉 Nadie te debe.'))),
-        despues.length ? [el('h3', null, 'Todavía no, por la ley de cobranza (' + despues.length + ')'), el('div', { class: 'lista' }, despues.map((x) => el('a', { class: 'item', href: '#cliente/' + x.id }, avatar(x.nombre),
+        despues.length ? [el('h3', null, 'Todavía no, por la ley de cobranza (' + despues.length + ')'), el('div', { class: 'lista' }, despues.map((x) => el('a', Object.assign({ class: 'item', href: '#cliente/' + x.id }, fxC(x)), avatar(x.nombre),
           el('div', { class: 'crece' }, el('div', { class: 'nom' }, x.nombre), el('div', { class: 'sub' }, 'Desde el ' + fechaLarga(x.proxima) + ' · ' + (x.motivo || ''))), el('span', { class: 'monto rojo' }, pesos(x.saldo)))))] : null,
-        sinTel.length ? [el('h3', null, 'Sin teléfono (' + sinTel.length + ')'), el('div', { class: 'lista' }, sinTel.map((x) => el('a', { class: 'item', href: '#cliente/' + x.id + '/datos' }, avatar(x.nombre),
+        sinTel.length ? [el('h3', null, 'Sin teléfono (' + sinTel.length + ')'), el('div', { class: 'lista' }, sinTel.map((x) => el('a', Object.assign({ class: 'item', href: '#cliente/' + x.id + '/datos' }, fxC(x)), avatar(x.nombre),
           el('div', { class: 'crece' }, el('div', { class: 'nom' }, x.nombre), el('div', { class: 'sub' }, 'Agrégale un teléfono para cobrarle')), el('span', { class: 'monto rojo' }, pesos(x.saldo)))))] : null,
       ].flat().filter(Boolean));
+      if (fxCb) fxCb.aplicar();
     };
+    const barraCb = el('div');
+    const secciones = () => cuerpo.querySelectorAll('.lista').forEach((l) => { const it = l.querySelectorAll('[data-cb]'); if (!it.length) return;
+      const nada = ![...it].some((x) => !x.classList.contains('cfx-fx-no')); l.hidden = nada; const h = l.previousElementSibling; if (h && h.tagName === 'H3') h.hidden = nada; });
     pintar(el('h2', null, '📣 Cobrar a todos de una'),
       el('div', { class: 'kpi hero mb' }, el('div', { class: 't' }, 'Te deben en total'), el('div', { class: 'grande' }, pesos(total)), el('div', { class: 't' }, lista.length + ' clientes con deuda')),
       el('p', { class: 'sutil' }, 'Elige el tono y toca "Enviar" en cada uno: se abre WhatsApp con el mensaje listo. La app respeta la ley (lunes a sábado de 08:00 a 20:00, máximo 2 por semana).'),
-      tonos, casillaCuenta(() => {}), cuerpo);
+      tonos, casillaCuenta(() => {}), barraCb, cuerpo);
     pintarL();
+    if (window.CFX_FILTRO && lista.length) fxCb = CFX_FILTRO.montar(barraCb, { en: cuerpo, items: '[data-cb]', min: 6, buscar: 'Buscar cliente…', clave: 'bil-cobranza', vacio: 'Nadie coincide',
+      grupos: [{ k: 'atr', t: 'Deuda', op: [['atrasado', 'Atrasado'], ['pronto', 'Vence pronto (7 días)'], ['otro', 'Otros']] }], orden: [['', 'Como vienen'], ['monto', 'Mayor deuda'], ['az', 'A–Z']], alCambiar: secciones });
   }
 
   // ================= RECIBO CON IMAGEN (Pro) =================
@@ -2176,14 +2224,19 @@
     const L = await conCarga(() => rpc('cpp_lista')).catch((e) => { error(e); return []; });
     const hoy = hoyISO(), pend = L.filter((c) => c.estado === 'pendiente'), pag = L.filter((c) => c.estado === 'pagada');
     const tot = pend.reduce((a, c) => a + c.monto, 0);
-    const fila = (c) => el('div', { class: 'item' }, el('button', { type: 'button', class: 'crece', style: 'all:unset;cursor:pointer;flex:1;min-width:0', onclick: () => editarPagar(c) },
+    const en7 = sumarDias(hoy, 7);
+    const fila = (c) => el('div', { class: 'item', 'data-pp': c.id, 'data-cfx-vence': c.vence < hoy ? 'vencida' : c.vence === hoy ? 'hoy' : c.vence <= en7 ? 'pronto' : 'despues', 'data-cfx-mensual': c.mensual ? 'si' : 'no',
+      'data-cfx-nombre': c.proveedor, 'data-cfx-fecha': c.vence, 'data-cfx-monto': c.monto, 'data-cfx-buscar': c.detalle || '' }, el('button', { type: 'button', class: 'crece', style: 'all:unset;cursor:pointer;flex:1;min-width:0', onclick: () => editarPagar(c) },
         el('div', { class: 'nom' }, c.proveedor), el('div', { class: 'sub', style: 'white-space:normal' }, el('strong', null, pesos(c.monto)), ' · ', el('span', { class: c.vence < hoy ? 'rojo' : c.vence === hoy ? 'naranjo' : '' }, (c.vence < hoy ? '⚠️ Venció ' : c.vence === hoy ? 'Vence hoy' : 'Vence ') + (c.vence === hoy ? '' : fechaCorta(c.vence))),
           c.detalle ? ' · ' + c.detalle : '', c.mensual ? ' · 🔁 mensual' : '')),
       el('button', { class: 'btn chico primario', type: 'button', style: 'flex:none', onclick: () => pagarCuenta(c) }, '✅ Pagar'));
     pintar(el('h2', null, '📤 Cuentas por pagar'), el('p', { class: 'sutil' }, 'Lo que le debes a tus proveedores. Te avisamos antes de que venza y al pagar queda como gasto en tu caja.'),
       el('div', { class: 'kpi mb' }, el('div', { class: 't' }, 'Debes en total'), el('div', { class: 'v rojo', id: 'cpTotal' }, pesos(tot)), el('div', { class: 't' }, pend.length + ' pendiente' + (pend.length === 1 ? '' : 's'))),
       el('button', { class: 'btn primario', type: 'button', id: 'cpNuevo', onclick: () => editarPagar() }, '＋ Nueva cuenta por pagar'),
-      pend.length ? el('div', { class: 'lista mt' }, pend.map(fila)) : el('div', { class: 'vacio' }, 'Ej.: factura de la distribuidora, $120.000, vence el 30.'),
+      pend.length ? (() => { const lp = el('div', { class: 'lista mt' }, pend.map(fila));
+        return [fxMin(lp, '[data-pp]', { buscar: 'Buscar cuenta…', clave: 'bil-pagar', grupos: [{ k: 'vence', t: 'Vence', op: [['vencida', '⚠️ Vencida'], ['hoy', 'Hoy'], ['pronto', 'Próximos 7 días'], ['despues', 'Más adelante']] },
+          { k: 'mensual', t: 'Tipo', op: [['si', '🔁 Mensual'], ['no', 'Una vez']] }], orden: [['', 'Como vienen'], ['antiguo', 'Vence primero'], ['monto', 'Mayor monto'], ['az', 'Proveedor A–Z']] }), lp]; })()
+        : el('div', { class: 'vacio' }, 'Ej.: factura de la distribuidora, $120.000, vence el 30.'),
       pag.length ? el('details', { class: 'mt' }, el('summary', null, '✅ Pagadas (últimos 60 días): ' + pag.length), el('div', { class: 'lista' }, pag.map((c) => el('div', { class: 'item' },
         el('div', { class: 'crece' }, el('div', { class: 'nom' }, c.proveedor), el('div', { class: 'sub' }, 'Pagada ' + fechaCorta(c.pagada_at))), el('div', { class: 'monto' }, pesos(c.monto)))))) : null);
   }
