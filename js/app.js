@@ -246,6 +246,7 @@
     try { t = await rpc('tablero'); local.set('lc-tablero-' + S.uid, t); } catch (e) { t = local.get('lc-tablero-' + S.uid, null); if (!t) throw e; }
     const dif = t.recuperado_mes - t.recuperado_mes_pasado;
     const nodos = [];
+    const bus = buscador(); if (bus) nodos.push(bus);  // G187 🔎 buscador universal arriba del inicio
     if (local.get('lc-bienvenida', false) || (!S.clientes.length && esDueno())) nodos.push(bienvenida());
     nodos.push(
       el('div', { class: 'kpi hero mb' }, el('div', { class: 't' }, 'Te deben en total'), el('div', { class: 'grande' }, pesos(t.por_cobrar)),
@@ -283,6 +284,44 @@
       el('div', { class: 'monto rojo' }, pesos(c.saldo)),
       el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Cobrar', onclick: () => cobrar(c.id) }, '💬')))));
     pintar(...nodos);
+  }
+
+  // G187 🔎 Buscador universal (núcleo buscar.js): pantallas, opciones del Más, clientes y productos. Un solo nodo (no pierde lo escrito al refrescar).
+  let BUS = null;
+  function buscador() {
+    if (!window.CFX_BUSCAR) return null;
+    if (BUS) return BUS;
+    BUS = el('div');
+    const d = esDueno(), a = (ir, t, d2, ico, extra) => ({ ir, t, d: d2, ico, extra });
+    CFX_BUSCAR.montar(BUS, {
+      texto: 'Buscar clientes, productos, ajustes…',
+      abrirMenu: () => { location.hash = 'mas'; },
+      atajos: () => [
+        a('#anotar', 'Anotar', 'Venta, fiado, cobro o gasto', 'mas', 'nuevo venta fiado gasto cobro'),
+        a('#clientes', 'Me deben', 'Clientes y lo que deben', 'usuarios', 'clientes deudas'),
+        a('#caja', 'Caja', 'Entró, salió y balance', 'caja', 'ventas gastos movimientos'),
+        a('#comprobantes', 'Comprobantes', 'Transferencias por revisar', 'recibo'),
+        d && a('#reportes', 'Reportes', '', 'grafico', 'estadisticas'),
+        d && a('#productos', 'Productos frecuentes', 'Precios, costo y stock', 'etiqueta', 'stock inventario'),
+        a('#cierre', 'Cierre de caja', 'Cuadra el efectivo del día', 'caja'),
+        d && a('#pagar', 'Cuentas por pagar', 'Lo que debes a proveedores', 'pesos', 'proveedores'),
+        d && a('#fijos', 'Gastos fijos', 'Se anotan solos cada mes', 'repetir'),
+        d && a('#ajustes', 'Ajustes del negocio', 'Nombre, WhatsApp, mensajes y cobros', 'ajustes', 'banco transferencia whatsapp'),
+        a('#cuenta', 'Mi cuenta', 'Verificar, PIN, instalar y reparar', 'usuario', 'clave pin'),
+        d && a('#plan', 'Mi plan', 'Free o Pro', 'estrella', 'premium pro pagar'),
+        d && a('#modulos', 'Módulos', '', 'apps'),
+        a('#ayuda', 'Ayuda', 'Preguntas frecuentes', 'ayuda'),
+        a('#soporte', 'Soporte CodeFix', 'Escríbenos', 'chat')
+      ].filter(Boolean),
+      fuentes: [
+        { k: 'clientes', t: 'Clientes', ico: 'usuario', buscar: CFX_BUSCAR.lista(() => (S.clientes || []).filter((c) => c.estado !== 'borrado').map((c) => ({
+          t: c.nombre + (c.apodo ? ' (' + c.apodo + ')' : ''), d: (Number(c.saldo) > 0 ? 'Debe ' + pesos(c.saldo) : 'Al día') + (c.telefono ? ' · ' + c.telefono : ''),
+          extra: [c.rut, c.nota].filter(Boolean).join(' '), ico: 'usuario', ir: '#cliente/' + c.id })), { ttl: 5000 }) },
+        { k: 'productos', t: 'Productos', ico: 'etiqueta', buscar: CFX_BUSCAR.lista(() => (S.productos || []).map((p) => ({
+          t: p.nombre, d: [p.categoria, p.precio != null ? pesos(p.precio) : '', p.stock != null ? 'Quedan ' + p.stock : ''].filter(Boolean).join(' · '), ico: 'etiqueta', ir: '#productos' })), { ttl: 5000 }) }
+      ]
+    });
+    return BUS;
   }
 
   function bienvenida() {
