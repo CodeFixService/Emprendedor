@@ -979,6 +979,12 @@
   }
 
   // ================= ANOTAR =================
+  // G186 🗄️ Productos en un cajón (núcleo CFX_CAJON, modo sumar) y 🧮 calculadora (CFX_CALC) junto a los montos rápidos.
+  const cajonProductos = (o) => ({ titulo: 'Productos', ico: 'bolsa', sumar: true, buscar: 'Buscar producto…', cuenta: o.cuenta, alTocar: o.alTocar,
+    items: () => S.productos.map((p) => ({ id: p.id, t: p.nombre, cat: p.categoria || '', precio: pesos(o.precio(p)), sub: p.stock != null ? 'Quedan ' + p.stock : '' })),
+    resumen: (els, L) => els.length ? els.map((x) => x.t).join(', ') : 'Toca para elegir (' + L.length + ')' });
+  const botonCalc = (leer, usar) => window.CFX_CALC ? el('button', { class: 'chip', type: 'button', 'aria-label': 'Calculadora', onclick: () => CFX_CALC.abrir({ valor: Number(leer()) || 0, titulo: 'Calculadora', alUsar: usar }) }, '🧮 Calcular') : null;
+
   async function vAnotar(id, tipoIni) {
     if (!id) return menuAnotar();
     if (id === 'fiado' || id === 'abono') return elegirCliente(id);
@@ -988,6 +994,7 @@
     let tipo = tipoIni === 'abono' ? 'abono' : 'fiado';
     if (tipoIni !== 'fiado' && (c.bloqueado || c.fuera_de_plan || c.estado !== 'activo') && c.saldo > 0) tipo = 'abono';
     let monto = '', desc = '', medio = 'efectivo', fecha = '', vence = '';
+    let cjFiado = null; const nFiado = {};
     const pantalla = el('div', { class: 'pantalla-monto' });
     const seg = el('div', { class: 'segmento' });
     const descIn = el('input', { maxlength: 80, placeholder: 'Detalle (opcional): pan, leche…' });
@@ -1006,7 +1013,12 @@
         // Lejos del teclado para no tocarlo por error: solo escribe el monto, igual hay que tocar Guardar.
         if (c.saldo > 0) completar.append(el('button', { class: 'btn texto chico', type: 'button', onclick: () => { monto = String(c.saldo); pintarTodo(); } }, 'Escribir todo lo que debe (' + pesos(c.saldo) + ')'));
       } else if (S.productos.length) {
-        extra.append(el('div', { class: 'rapidos' }, S.productos.map((p) => el('button', { class: 'chip', type: 'button', onclick: () => {
+        // G186: productos en el cajón del núcleo (el mismo nodo en cada repintado, así no se cierra solo).
+        if (!cjFiado && window.CFX_CAJON) { const caja = el('div'); cjFiado = CFX_CAJON.montar(caja, cajonProductos({ precio: (p) => p.precio, cuenta: (id) => nFiado[id] || 0,
+          alTocar: (id) => { const p = S.productos.find((x) => String(x.id) === id); if (!p) return; nFiado[id] = (nFiado[id] || 0) + 1;
+            monto = String((Number(monto) || 0) + p.precio); desc = desc ? desc + ', ' + p.nombre : p.nombre; descIn.value = desc; pintarTodo(); } })); }
+        if (cjFiado) { extra.append(cjFiado.raiz.parentNode); cjFiado.pintar(); }
+        else extra.append(el('div', { class: 'rapidos' }, S.productos.map((p) => el('button', { class: 'chip', type: 'button', onclick: () => {
           monto = String((Number(monto) || 0) + p.precio); desc = desc ? desc + ', ' + p.nombre : p.nombre; descIn.value = desc; pintarTodo();
         } }, p.nombre + ' ' + pesos(p.precio)))));
       }
@@ -1037,7 +1049,8 @@
         el('button', { class: 'btn chico', type: 'button', onclick: () => { location.hash = 'anotar/' + tipo; } }, 'Cambiar')),
       seg, pantalla, extra,
       el('div', { class: 'teclado mt' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'].map((k) => el('button', { type: 'button', onclick: () => tecla(k), 'aria-label': k === '⌫' ? 'Borrar' : k === 'C' ? 'Limpiar' : k }, k))),
-      el('div', { class: 'rapidos' }, ['+500', '+1000', '+5000', '+10000'].map((k) => el('button', { class: 'chip', type: 'button', onclick: () => tecla(k) }, '+' + pesos(Number(k.slice(1)))))),
+      el('div', { class: 'rapidos' }, botonCalc(() => monto, (n) => { monto = String(Math.min(Math.round(n), 9999999)); pintarTodo(); }),
+        ['+500', '+1000', '+5000', '+10000'].map((k) => el('button', { class: 'chip', type: 'button', onclick: () => tecla(k) }, '+' + pesos(Number(k.slice(1)))))),
       completar,
       el('div', { class: 'mt' }, descIn),
       opciones,
@@ -1807,6 +1820,7 @@
     let cats = await categoriasDe(tipo);
     if (!S.productos.length) await cargarProductos().catch(() => {});
     const prods = el('div', { class: 'rapidos' }), prodSel = el('div', { id: 'cjProd' });
+    let cjP = null;  // G186: productos en el cajón del núcleo (tocar = uno más)
     const unidad = (p) => (tipo === 'ingreso' ? p.precio : (p.costo != null ? p.costo : p.precio));
     const ponerProd = (p, cant) => {
       prod = p && cant > 0 ? { p, cant } : null;
@@ -1819,8 +1833,11 @@
     const descIn = el('input', { maxlength: 120, placeholder: 'Detalle (opcional)' });
     const pintarTodo = () => {
       pantalla.textContent = monto ? pesos(Number(monto)) : '$0';
-      vaciar(prods); S.productos.forEach((p) => prods.append(el('button', { class: 'chip' + (prod && prod.p.id === p.id ? ' activo' : ''), type: 'button',
-        onclick: () => ponerProd(p, prod && prod.p.id === p.id ? prod.cant + 1 : 1) }, p.nombre + ' ' + pesos(unidad(p)) + (p.stock != null ? ' · quedan ' + p.stock : ''))));
+      if (!cjP && window.CFX_CAJON && S.productos.length) cjP = CFX_CAJON.montar(prods, cajonProductos({ precio: unidad, cuenta: (id) => (prod && String(prod.p.id) === id ? prod.cant : 0),
+        alTocar: (id) => { const p = S.productos.find((x) => String(x.id) === id); if (p) ponerProd(p, prod && prod.p.id === p.id ? prod.cant + 1 : 1); } }));
+      if (cjP) prods.className = '';
+      if (cjP) cjP.pintar(); else { vaciar(prods); S.productos.forEach((p) => prods.append(el('button', { class: 'chip' + (prod && prod.p.id === p.id ? ' activo' : ''), type: 'button',
+        onclick: () => ponerProd(p, prod && prod.p.id === p.id ? prod.cant + 1 : 1) }, p.nombre + ' ' + pesos(unidad(p)) + (p.stock != null ? ' · quedan ' + p.stock : '')))); }
       vaciar(prodSel); if (prod) prodSel.append(el('div', { class: 'fila entre tarjeta mt' }, el('strong', null, prod.cant + ' × ' + prod.p.nombre),
         el('span', { class: 'fila' }, el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Uno menos', onclick: () => ponerProd(prod.p, prod.cant - 1) }, '−'),
           el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Uno más', onclick: () => ponerProd(prod.p, prod.cant + 1) }, '+'),
@@ -1871,7 +1888,8 @@
       S.productos.length ? el('div', null, el('h3', { class: 'mt' }, tipo === 'ingreso' ? 'Producto que vendiste' : 'Producto que compraste'), prods, prodSel) : null,
       pantalla,
       el('div', { class: 'teclado mt' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'].map((k) => el('button', { type: 'button', onclick: () => tecla(k), 'aria-label': k === '⌫' ? 'Borrar' : k === 'C' ? 'Limpiar' : k }, k))),
-      el('div', { class: 'rapidos' }, ['+1000', '+5000', '+10000', '+20000'].map((k) => el('button', { class: 'chip', type: 'button', onclick: () => tecla(k) }, '+' + pesos(Number(k.slice(1)))))),
+      el('div', { class: 'rapidos' }, botonCalc(() => monto, (n) => { monto = String(Math.min(Math.round(n), 99999999)); pintarTodo(); }),
+        ['+1000', '+5000', '+10000', '+20000'].map((k) => el('button', { class: 'chip', type: 'button', onclick: () => tecla(k) }, '+' + pesos(Number(k.slice(1)))))),
       el('h3', { class: 'mt' }, 'Categoría'), chips,
       el('h3', null, tipo === 'ingreso' ? '¿Cómo te pagaron?' : '¿Cómo pagaste?'), medios,
       el('div', { class: 'mt' }, descIn),
