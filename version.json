@@ -1,6 +1,6 @@
 {
-  "version": "1.21.164",
+  "version": "1.21.165",
   "bd": 90,
   "funcion": "1.4.2",
-  "notas": "✅ La app de reservas ahora se llama Reservaki (antes «Barbería»), con su ícono ✓ Reserva."
+  "notas": "🔄 Las actualizaciones se instalan bien a la primera (ya no vuelve a la versión anterior)."
 }
