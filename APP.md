@@ -2,7 +2,7 @@
 
 (Mapa completo pendiente: G42j.)
 
-- G187 (1.21.162 · núcleo 3.90): 🔎 buscador universal (CFX_BUSCAR) arriba del Inicio (js/app.js buscador(), nodo BUS): clientes (S.clientes → #cliente/id), productos, atajos a las #rutas del Más. Prueba: SaaS/pruebas/g187.js billetera.
+- G189 (1.21.163 · núcleo 3.92): 🔎 buscador universal (CFX_BUSCAR) arriba del Inicio (js/app.js buscador(), nodo BUS): clientes (S.clientes → #cliente/id), productos, atajos a las #rutas del Más. Prueba: SaaS/pruebas/g189.js billetera.
 
 - G185 b (1.21.157 · bd 90): 🎡 rueda de colores del núcleo en Color de la app (perfil libre:true) · guardar_perfil acepta cualquier #rrggbb (antes solo privado.colores(), que queda sin uso). Prueba: SaaS/pruebas/g185b.js billetera.
 - G175 b (1.21.147 · bd 88): 📦 #14+#12 productos.costo/stock (null = sin control) · guardar_producto(+p_costo,p_stock default -1 = no tocar) · registrar_caja(+p_producto,p_cantidad): venta −stock, gasto +stock, caja.producto/cantidad/costo_total · anular_caja devuelve stock · resumen_caja prod_ventas/prod_costo → #cjMargen · formCaja chips + #cjProd. Fiado con stock: pendiente. #15 cuentas_pagar.mensual + cpp_guardar(+p_mensual): al pagar crea la del mes siguiente (#cpMensual). Prueba: SaaS/pruebas/g175b.js.

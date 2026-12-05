@@ -246,7 +246,7 @@
     try { t = await rpc('tablero'); local.set('lc-tablero-' + S.uid, t); } catch (e) { t = local.get('lc-tablero-' + S.uid, null); if (!t) throw e; }
     const dif = t.recuperado_mes - t.recuperado_mes_pasado;
     const nodos = [];
-    const bus = buscador(); if (bus) nodos.push(bus);  // G187 🔎 buscador universal arriba del inicio
+    const bus = buscador(); if (bus) nodos.push(bus);  // G189 🔎 buscador universal arriba del inicio
     if (local.get('lc-bienvenida', false) || (!S.clientes.length && esDueno())) nodos.push(bienvenida());
     nodos.push(
       el('div', { class: 'kpi hero mb' }, el('div', { class: 't' }, 'Te deben en total'), el('div', { class: 'grande' }, pesos(t.por_cobrar)),
@@ -286,7 +286,7 @@
     pintar(...nodos);
   }
 
-  // G187 🔎 Buscador universal (núcleo buscar.js): pantallas, opciones del Más, clientes y productos. Un solo nodo (no pierde lo escrito al refrescar).
+  // G189 🔎 Buscador universal (núcleo buscar.js): pantallas, opciones del Más, clientes y productos. Un solo nodo (no pierde lo escrito al refrescar).
   let BUS = null;
   function buscador() {
     if (!window.CFX_BUSCAR) return null;
@@ -1583,13 +1583,17 @@
     const link = RAIZ + '?ref=' + r.codigo + '#crear';
     const msg = '¡Hola! Uso ' + LC.C.MARCA + ' para anotar ventas, gastos y fiado en el celular, y mis clientes me pagan con un link. Es gratis, pruébalo: ' + link;
     const kpi = (t, v) => el('div', { class: 'kpi' }, el('div', { class: 't' }, t), el('div', { class: 'v' }, v));
+    // G187 🔳 QR del link (núcleo ayuda.js): para mostrarlo en el celular o imprimirlo en el local.
+    const qrCaja = el('div'), qrBtn = el('button', { class: 'btn', type: 'button', hidden: true }, '🔳 Guardar QR');
+    if (window.CFX_AYUDA && CFX_AYUDA.qr) CFX_AYUDA.qr(link).then((c) => { qrCaja.appendChild(c); qrBtn.hidden = false; qrBtn.onclick = () => CFX_AYUDA.qrGuardar(c, 'invita-' + r.codigo + '.png'); }).catch(() => {});
     pintar(el('h2', null, 'Invita y gana'),
       el('div', { class: 'tarjeta hero' }, el('div', { class: 't' }, 'Por cada negocio que se una con tu link'), el('div', { class: 'grande' }, cfg.dias_referido + ' días de Pro'),
         el('div', { class: 't' }, 'gratis para ti, apenas empiece a usar su billetera.')),
-      el('div', { class: 'tarjeta centro' }, el('div', { class: 'sutil' }, 'Tu código'), el('div', { class: 'codigo-ref' }, r.codigo), el('div', { class: 'sutil cortar' }, link),
+      el('div', { class: 'tarjeta centro' }, el('div', { class: 'sutil' }, 'Tu código'), el('div', { class: 'codigo-ref' }, r.codigo), qrCaja, el('div', { class: 'sutil cortar' }, link),
         el('div', { class: 'col mt' },
           el('button', { class: 'btn wsp', type: 'button', onclick: () => abrir(wa('', msg)) }, '💬 Invitar por WhatsApp'),
           el('button', { class: 'btn', type: 'button', onclick: () => copiar(link, 'Link copiado ✓') }, '📋 Copiar mi link'),
+          qrBtn,
           navigator.share ? el('button', { class: 'btn', type: 'button', onclick: () => navigator.share({ title: LC.C.MARCA, text: msg }).catch(() => {}) }, '📤 Compartir') : null)),
       el('div', { class: 'grid3 mb' }, kpi('Invitados', r.invitados), kpi('Con premio', r.premiados), kpi('Días ganados', r.dias_ganados)),
       r.lista.length ? el('div', { class: 'lista' }, r.lista.map((x) => el('div', { class: 'item', style: 'cursor:default' },
