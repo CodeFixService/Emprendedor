@@ -1588,7 +1588,7 @@
     tituloNombre: 'Nombre de tu libreta', nombreFijo: 'Se cambia en Ajustes del negocio.',
     get iconos() { return S.neg && esDueno() ? [''].concat(LC.ICONOS) : []; }, icono: () => (S.neg && S.neg.icono) || '',
     guardar: async (d) => { if (esDueno() && (d.icono || '') !== (S.neg.icono || '')) { await conCarga(() => rpc('guardar_perfil', { p_icono: d.icono || null, p_color: S.neg.color || LC.TEMAS[0][0] })); await refrescarEstado(); } },
-    colores: LC.TEMAS.map(([hex, nom]) => [nom, hex]), libre: false, color: () => (S.neg && S.neg.color) || LC.TEMAS[0][0], probarColor: (c) => LC.aplicarColor(c, false),
+    colores: LC.TEMAS.map(([hex, nom]) => [nom, hex]), libre: true, color: () => (S.neg && S.neg.color) || LC.TEMAS[0][0], probarColor: (c) => LC.aplicarColor(c, false),
     get guardarColor() { return S.neg && esDueno() ? async (c) => { LC.aplicarColor(c, false); await conCarga(() => rpc('guardar_perfil', { p_icono: S.neg.icono || null, p_color: c })); await refrescarEstado(); } : null; },
     pushActiva: async () => !!(await LC.pushActual().catch(() => null)),
     activarPush: async () => { const s = await LC.suscribirPush(S.st.config.vapid_public); await rpc('guardar_push', { p_endpoint: s.endpoint, p_p256dh: s.keys.p256dh, p_auth: s.keys.auth }); },

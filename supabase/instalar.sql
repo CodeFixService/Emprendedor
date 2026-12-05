@@ -17,7 +17,7 @@ grant usage on schema privado to authenticated;
 -- ---------- Configuración interna ----------
 create table if not exists privado.config (clave text primary key, valor text not null);
 insert into privado.config values
-  ('version_bd', '89'),
+  ('version_bd', '90'),
   ('admin_email', 'juanjosuecastilloloyola@gmail.com'),
   ('url_proyecto', 'https://zbgfvxsqajtixjzxoxeu.supabase.co'),
   ('zona', 'America/Santiago'),
@@ -1347,7 +1347,9 @@ create or replace function public.guardar_perfil(p_icono text, p_color text) ret
 declare v_neg uuid := privado.exigir(true, true); v_ico text := nullif(btrim(coalesce(p_icono, '')), '');
 begin
   if v_ico is not null and (char_length(v_ico) > 16 or v_ico ~ '[<>&"''a-zA-Z0-9]') then perform privado.fallo('Ícono inválido'); end if;
-  if p_color is not null and p_color not in (select unnest(privado.colores())) then perform privado.fallo('Color inválido'); end if;
+  -- G185: cualquier color de la rueda (#rrggbb), no solo la lista.
+  p_color := lower(nullif(btrim(coalesce(p_color, '')), ''));
+  if p_color is not null and p_color !~ '^#[0-9a-f]{6}$' then perform privado.fallo('Color inválido'); end if;
   update public.negocios set icono = v_ico, color = p_color where id = v_neg;
 end $$;
 
