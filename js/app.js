@@ -1957,7 +1957,71 @@
   }
 
   const btrimNom = (v) => String(v || '').trim().replace(/\s+/g, ' ');
+  // G193 🛒 "Venta o ingreso" = la MISMA pantalla de venta de todas las apps (núcleo CFX_VENTA, modelo Caja de Despega):
+  // productos por categoría en un cajón · Otro (monto libre, sin producto) · − cantidad + · precio con 🧮 · cómo te pagaron · vuelto · categoría y fecha.
+  // Cada línea queda como un ingreso en la Caja (los productos bajan su stock como siempre). El Gasto sigue con su teclado.
+  async function ventaIngreso(diaIni) {
+    let fecha = diaIni || '';
+    let cats = await categoriasDe('ingreso');
+    if (!S.productos.length) await cargarProductos().catch(() => {});
+    const catIni = (cats.find((c) => c.nombre === 'Ventas') || cats[0] || {}).nombre || 'Ventas';
+    const cont = el('div');
+    pintar(el('div', { class: 'fila mb' }, el('a', { class: 'btn-icono', href: '#anotar', style: 'text-decoration:none', 'aria-label': 'Volver' }, '←'),
+      el('h2', { style: 'margin:0' }, '🟢 Venta o ingreso')), cont);
+    const opcCat = () => cats.map((c) => '<option' + (c.nombre === catIni ? ' selected' : '') + '>' + window.CFX_ESC(c.nombre) + '</option>').join('') || '<option>Ventas</option>';
+    const V = CFX_VENTA.montar(cont, { titulo: 'Productos', ico: 'bolsa', buscar: 'Buscar producto…', vacio: 'Aún no tienes productos', otroTxt: 'Otro monto (sin producto)',
+      items: () => S.productos.map((p) => ({ id: p.id, t: p.nombre, cat: p.categoria || '', precio: +p.precio || 0, stock: p.stock == null ? null : +p.stock, prod: true })),
+      medios: MEDIOS.map(([v, t]) => [v, t.replace(/^\S+\s/, ''), { efectivo: 'billete', transferencia: 'banco', tarjeta: 'tarjeta' }[v] || 'mas']),
+      extraTxt: 'categoría, detalle y fecha', extraAbierto: !!diaIni,
+      extra: '<div class="cfx-vt-campo"><label>Categoría</label><select data-vt-cat>' + opcCat() + '</select></div>' +
+        '<div class="cfx-vt-campo"><label>Detalle</label><input data-vt-det maxlength="120" placeholder="Opcional"></div>' +
+        '<div class="cfx-vt-campo"><label>Fecha</label><input type="date" data-vt-f value="' + (diaIni || hoyISO()) + '" max="' + hoyISO() + '" min="' + sumarDias(hoyISO(), -365) + '"></div>',
+      boton: 'Guardar venta',
+      cobrar: async (v) => {
+        const cat = V.q('[data-vt-cat]').value || 'Ventas', det = V.q('[data-vt-det]').value.trim();
+        fecha = V.q('[data-vt-f]').value; if (fecha === hoyISO()) fecha = '';
+        const f = fecha ? new Date(fecha + 'T' + new Date().toTimeString().slice(0, 8)).toISOString() : new Date().toISOString();
+        const movs = v.items.filter((it) => it.precio * it.cant >= 1).map((it) => {
+          const prod = it.item && it.item.prod ? it.id : null;
+          return { k: 'caja', id: uuid(), tipo: 'ingreso', monto: Math.round(it.precio * it.cant), categoria: cat, medio: v.medio, producto: prod, cantidad: prod ? it.cant : null, fecha: f,
+            descripcion: (det ? det + ' · ' : '') + (it.cant > 1 ? it.cant + ' × ' : '') + it.nombre };
+        });
+        if (!movs.length) throw new Error('Escribe un monto');
+        if (!navigator.onLine) { guardarCola([...cola(), ...movs]); return { movs, cola: true }; }
+        const hechos = [];
+        for (const m of movs) {
+          const p = { p_id: m.id, p_tipo: 'ingreso', p_monto: m.monto, p_categoria: m.categoria, p_descripcion: m.descripcion, p_medio: m.medio, p_fecha: m.fecha, p_confirmar_dup: hechos.length > 0 };
+          if (m.producto) { p.p_producto = m.producto; p.p_cantidad = m.cantidad; }
+          try {
+            let r = await conCarga(() => rpc('registrar_caja', p));
+            if (r.duplicado) {
+              if (!await confirmar('¿Anotar de nuevo?', 'Hace menos de un minuto anotaste lo mismo. ¿Es otra venta?', 'Sí, anotar')) return false;
+              r = await conCarga(() => rpc('registrar_caja', { ...p, p_confirmar_dup: true }));
+            }
+            hechos.push(m.id);
+          } catch (e) {
+            if (e.pista === 'RED') { guardarCola([...cola(), ...movs.slice(hechos.length)]); return { movs, cola: true }; }
+            if (hechos.length) throw new Error((e.message || e) + ' · Se guardaron ' + hechos.length + ' de ' + movs.length + ': revisa la Caja.');
+            throw e;
+          }
+        }
+        return { movs, ids: hechos };
+      },
+      alCobrar: (v, r) => {
+        if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+        if (r.movs.some((m) => m.producto)) cargarProductos().catch(() => {});
+        const vuelta = fecha && fecha !== hoyISO() ? 'caja/' + fecha : local.get('lc-caja-modo', 'mes') === 'dia' ? 'caja/' + hoyISO() : 'caja';
+        location.hash = vuelta;
+        if (r.cola) { toast('Guardado sin internet ⏳ Se subirá solo.'); return; }
+        toast('Venta ' + pesos(v.total) + ' ✓' + (v.vuelto ? ' · vuelto ' + pesos(v.vuelto) : ''), { accion: { texto: 'Deshacer', fn: async () => {
+          try { for (const id of r.ids) await rpc('anular_caja', { p_id: id, p_motivo: 'Deshecho al instante' }); toast('Deshecho'); router(true); } catch (e) { error(e); }
+        } } });
+      } });
+    return V;
+  }
+
   async function formCaja(tipo, diaIni) {
+    if (tipo === 'ingreso' && window.CFX_VENTA) return ventaIngreso(diaIni);
     let monto = '', cat = '', medio = 'efectivo', fecha = diaIni || '', prod = null; // G175: prod = { p, cant }
     let cats = await categoriasDe(tipo);
     if (!S.productos.length) await cargarProductos().catch(() => {});

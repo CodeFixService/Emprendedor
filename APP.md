@@ -41,3 +41,6 @@
 
 ## 📱 G164 (1.21.142 · bd 86, núcleo 3.62)
 - Máx. equipos por cuenta (tope del CM → Control → 📱 Equipos, por defecto 3): núcleo equipos.js en el <head> + sql/equipos.sql (bloque núcleo de instalar.sql). Sin código propio de la app. Mi perfil → Avanzado → 📱 Mis equipos. Prueba SaaS/pruebas/g164.js.
+
+## 🛒 G193 (1.21.169, núcleo 3.99)
+- Venta o ingreso (app.js ventaIngreso; formCaja('ingreso') la llama si hay CFX_VENTA) = venta universal del núcleo (igual a Despega): productos en cajón, Otro monto, − cantidad +, precio con 🧮, cómo te pagaron, vuelto; categoría (Ventas por defecto), detalle y fecha en "Opcional". Cada línea = 1 ingreso (registrar_caja; producto con cantidad → baja stock). Sin red → cola. Deshacer anula todas las líneas. Gasto y Fiado/Abono siguen igual. Pruebas g193.js, g175b.js, g186b.js, g192b.js.
