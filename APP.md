@@ -44,3 +44,6 @@
 
 ## 🛒 G194 (1.21.169, núcleo 3.99)
 - Venta o ingreso (app.js ventaIngreso; formCaja('ingreso') la llama si hay CFX_VENTA) = venta universal del núcleo (igual a Despega): productos en cajón, Otro monto, − cantidad +, precio con 🧮, cómo te pagaron, vuelto; categoría (Ventas por defecto), detalle y fecha en "Opcional". Cada línea = 1 ingreso (registrar_caja; producto con cantidad → baja stock). Sin red → cola. Deshacer anula todas las líneas. Gasto y Fiado/Abono siguen igual. Pruebas g194.js, g175b.js, g186b.js, g192b.js.
+
+## 🧩 G195 (núcleo 4.00) módulos = derechos de uso
+Fichas en cfx_modulos_registro (bloque G195 al final de instalar.sql: cfx_modulos_fichas(lista, premium) + cfx_modulos_app lee el registro). Módulo nuevo → agregarlo a esa lista (llega APAGADO al precio general). Acceso SOLO con cfx_modulo_de. Precios/ofertas/cupones/regalos: CM → Control → 🧩 Módulos. ⭐ Premium de fábrica: aviso_vence, cierre_caja (9 fichas).

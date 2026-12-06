@@ -1,6 +1,6 @@
 {
-  "version": "1.21.169",
-  "bd": 91,
+  "version": "1.21.170",
+  "bd": 92,
   "funcion": "1.4.2",
-  "notas": "🧮 Calculadora flotante al anotar una venta (muévela con el dedo) · 📆 Caja por día para ferias."
+  "notas": "🧩 Módulos: ahora ves ✅ Incluidos, 🧩 Tuyos (con fecha y origen) y 🛒 Disponibles, con ofertas y 🏷️ cupones."
 }
