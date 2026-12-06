@@ -1096,6 +1096,8 @@
       el('button', { class: 'btn ancho mt', type: 'button', onclick: () => formCuotas(c) }, '📆 Es una venta en cuotas'),
       guardar);
     pintarTodo();
+    // G191 🧮 Calculadora FLOTANTE (núcleo): solo en esta pantalla, se mueve con el dedo; "Usar" escribe el monto.
+    if (window.CFX_CALC && CFX_CALC.flotante) CFX_CALC.flotante({ en: pantalla, id: 'venta', valor: () => monto, alUsar: (n) => { monto = String(Math.min(Math.max(Math.round(n), 0), 9999999)); pintarTodo(); } });
   }
 
   async function guardarMovimiento(c, tipo, monto, desc, medio, fecha, vence) {
@@ -1940,6 +1942,8 @@
         el('input', { type: 'date', class: 'mt', max: hoyISO(), min: sumarDias(hoyISO(), -365), oninput: (e) => { fecha = e.target.value; } })),
       guardar);
     pintarTodo();
+    // G191 🧮 Calculadora FLOTANTE solo en "Venta o ingreso" (el gasto no es venta).
+    if (tipo === 'ingreso' && window.CFX_CALC && CFX_CALC.flotante) CFX_CALC.flotante({ en: pantalla, id: 'venta', valor: () => monto, alUsar: (n) => { monto = String(Math.min(Math.max(Math.round(n), 0), 99999999)); pintarTodo(); } });
   }
 
   // ================= APARIENCIA: color, ícono, modo y letra =================

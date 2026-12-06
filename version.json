@@ -1,6 +1,6 @@
 {
-  "version": "1.21.166",
+  "version": "1.21.167",
   "bd": 91,
   "funcion": "1.4.2",
-  "notas": "🧾 Tu boleta aparece en Mis comprobantes y los términos son más claros (IVA incluido, retracto de 10 días)."
+  "notas": "🧮 Calculadora flotante al anotar una venta: muévela con el dedo y \"Usar\" pone el monto."
 }
