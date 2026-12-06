@@ -2058,6 +2058,9 @@ begin
     'ingresos_ant', (select coalesce(sum(monto), 0) from public.caja where negocio = v_neg and tipo = 'ingreso' and anulado_at is null and fecha >= tp and fecha < t0)
       + (select coalesce(sum(monto), 0) from public.movimientos where negocio = v_neg and tipo = 'abono' and anulado_at is null and fecha >= tp and fecha < t0),
     'gastos_ant', (select coalesce(sum(monto), 0) from public.caja where negocio = v_neg and tipo = 'gasto' and anulado_at is null and fecha >= tp and fecha < t0),
+    -- G196 #19: saldo con que parte el mes = todo lo anterior (ingresos + cobros − gastos). Se arrastra solo, mes a mes, sin crear nada.
+    'saldo_inicial', (select coalesce(sum(case when tipo = 'gasto' then -monto else monto end), 0) from public.caja where negocio = v_neg and anulado_at is null and fecha < t0)
+      + (select coalesce(sum(monto), 0) from public.movimientos where negocio = v_neg and tipo = 'abono' and anulado_at is null and fecha < t0),
     'por_categoria', coalesce((select jsonb_agg(x order by x.monto desc) from (select tipo, categoria, sum(monto) monto, count(*) n
         from public.caja where negocio = v_neg and anulado_at is null and fecha >= t0 and fecha < t1 group by tipo, categoria) x), '[]'::jsonb),
     'por_medio', coalesce((select jsonb_object_agg(medio, s) from (select medio, sum(monto) s from public.caja

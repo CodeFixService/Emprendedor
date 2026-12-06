@@ -1814,7 +1814,10 @@
         el('h2', { style: 'margin:0' }, mesTexto(m0)),
         esMesActual ? el('span', { style: 'width:42px' }) : el('a', { class: 'btn-icono', href: '#caja/' + mesMas(m0, 1).slice(0, 7), style: 'text-decoration:none', 'aria-label': 'Mes siguiente' }, '›')),
       el('div', { class: 'kpi hero mb' }, el('div', { class: 't' }, 'Balance del mes'), el('div', { class: 'grande' }, pesos(bal)),
-        el('div', { class: 't' }, 'Entró ' + pesos(entra) + ' · Salió ' + pesos(rc.gastos))),
+        el('div', { class: 't' }, 'Entró ' + pesos(entra) + ' · Salió ' + pesos(rc.gastos)),
+        // G196 #19: el saldo del mes anterior pasa solo como saldo inicial (lo calcula resumen_caja; base vieja sin el dato → no se muestra).
+        rc.saldo_inicial != null ? el('div', { class: 't', id: 'cjSaldo', style: 'margin-top:6px' }, 'Partiste con ' + pesos(rc.saldo_inicial) + ' (saldo de ' + mesTexto(mesMas(m0, -1)).toLowerCase() + ') · ' +
+          (esMesActual ? 'Llevas ' : 'Terminaste con ') + pesos(rc.saldo_inicial + bal)) : null),
       el('div', { class: 'grid3 mb' },
         el('div', { class: 'kpi' }, el('div', { class: 't' }, 'Ventas e ingresos'), el('div', { class: 'v verde' }, pesos(rc.ingresos))),
         el('div', { class: 'kpi' }, el('div', { class: 't' }, 'Cobros de deudas'), el('div', { class: 'v verde' }, pesos(rc.cobros))),

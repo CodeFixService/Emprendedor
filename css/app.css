@@ -143,6 +143,8 @@ input, select, textarea {
 textarea { min-height: 90px; resize: vertical; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--marca); outline-offset: 0; border-color: var(--marca); }
 input.mal { border-color: var(--deuda); }
+/* G196 #15/#18: casillas y radios tamaño normal (antes heredaban width:100% y min-height:48px de input → cuadrado gigante). */
+input[type=checkbox], input[type=radio] { width: 20px; height: 20px; min-height: 0; padding: 0; margin: 0; flex: none; accent-color: var(--marca); }
 .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 500; font-size: .92em; margin-bottom: 12px; cursor: pointer; }
 .check input { width: 22px; min-height: 22px; height: 22px; flex: none; margin-top: 1px; accent-color: var(--marca); }
 .segmento { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--fondo); border: 1px solid var(--borde); border-radius: 12px; padding: 4px; gap: 4px; }
