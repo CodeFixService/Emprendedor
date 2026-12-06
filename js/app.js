@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const { el, $, vaciar, rpc, sb, V, error, toast, conCarga, dialogo, confirmar, pedirTexto, pesos, fechaCorta, fechaLarga, fechaHora,
-    hora, hoyISO, sumarDias, relativo, iniciales, colorDe, norm, local, RAIZ, copiar, wa, abrir, uuid } = LC;
+    hora, hoyISO, fechaISO, sumarDias, diasEntre, relativo, iniciales, colorDe, norm, local, RAIZ, copiar, wa, abrir, uuid } = LC;
 
   const S = { st: null, neg: null, uid: null, email: '', clientes: [], productos: [], cargado: false, vista: '' };
   const esDueno = () => S.st && S.st.rol === 'dueno';
@@ -1027,7 +1027,7 @@
   async function vAnotar(id, tipoIni) {
     if (!id) return menuAnotar();
     if (id === 'fiado' || id === 'abono') return elegirCliente(id);
-    if (id === 'ingreso' || id === 'gasto') return formCaja(id);
+    if (id === 'ingreso' || id === 'gasto') return formCaja(id, esDia(tipoIni) && tipoIni < hoyISO() ? tipoIni : '');
     const c = cliente(id);
     if (!c) { location.hash = 'anotar'; return; }
     let tipo = tipoIni === 'abono' ? 'abono' : 'fiado';
@@ -1721,7 +1721,39 @@
   function mesTexto(iso) { const d = new Date(iso + 'T12:00:00'); const t = d.toLocaleDateString('es-CL', { month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); }
   function mesMas(iso, n) { const [y, m] = iso.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 10); }
 
+  // Una fila de la lista de Caja (ingreso/gasto o cobro de deuda). sinFecha: en la vista por día basta la hora.
+  function filaCaja(k, sinFecha) {
+    const cuando = (sinFecha ? '' : fechaCorta(k.fecha) + ' ') + hora(k.fecha);
+    return k.cobro ? el('a', { class: 'item', href: '#cliente/' + k.cliente, style: 'color:inherit;text-decoration:none' },
+      el('div', { class: 'avatar', style: 'background:var(--ok)' }, '＋'),
+      el('div', { class: 'crece' }, el('div', { class: 'nom' }, 'Cobro · ' + ((cliente(k.cliente) || {}).nombre || 'Cliente') + (k.descripcion ? ' · ' + k.descripcion : '')),
+        el('div', { class: 'sub' }, cuando + ' · ' + (k.medio || 'efectivo') + ' · Me deben')),
+      el('div', { class: 'monto verde' }, '+' + pesos(k.monto))) : el('button', { class: 'item', type: 'button', style: k.anulado_at ? 'opacity:.5' : '', onclick: () => menuCaja(k) },
+      el('div', { class: 'avatar', style: 'background:' + (k.tipo === 'ingreso' ? 'var(--ok)' : 'var(--deuda)') }, k.tipo === 'ingreso' ? '＋' : '－'),
+      el('div', { class: 'crece' }, el('div', { class: 'nom', style: k.anulado_at ? 'text-decoration:line-through' : '' }, k.categoria + (k.descripcion ? ' · ' + k.descripcion : '')),
+        el('div', { class: 'sub' }, cuando + ' · ' + k.medio + (k.anulado_at ? ' · anulado' : ''))),
+      el('div', { class: 'monto ' + (k.tipo === 'ingreso' ? 'verde' : 'rojo') }, (k.tipo === 'ingreso' ? '+' : '−') + pesos(k.monto)));
+  }
+  // G191: 📅 Mes / 📆 Día. Quien trabaja por jornadas (ferias) ve y cierra cada día por separado; la app recuerda cómo la dejaste.
+  const esDia = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x || '');
+  function chipsModoCaja(modo, dia) {
+    const ir = (m) => { local.set('lc-caja-modo', m); location.hash = m === 'dia' ? 'caja/' + (dia || hoyISO()) : 'caja/' + (dia || hoyISO()).slice(0, 7); };
+    return el('div', { class: 'chips', id: 'cjModo', role: 'tablist' },
+      el('button', { class: 'chip' + (modo === 'mes' ? ' activo' : ''), type: 'button', role: 'tab', 'aria-selected': String(modo === 'mes'), onclick: () => ir('mes') }, '📅 Por mes'),
+      el('button', { class: 'chip' + (modo === 'dia' ? ' activo' : ''), type: 'button', role: 'tab', 'aria-selected': String(modo === 'dia'), onclick: () => ir('dia') }, '📆 Por día'));
+  }
+  // "Sáb 5 dic": cabe en una línea en celulares chicos.
+  const diaCorto = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-CL', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'America/Santiago' }).replace(/[.,]/g, '').replace(/^./, (c) => c.toUpperCase());
+  // Días cerrados (cierre de caja) para marcarlos ✓. Solo si el módulo está activo; si falla, sin marcas.
+  async function diasCerrados() {
+    if (!mod('cierre_caja')) return null;
+    const x = await rpc('cierre_ver', { p_dia: hoyISO() }).catch(() => null);
+    return x ? Object.fromEntries((x.historial || []).map((h) => [h.dia, h])) : null;
+  }
+
   async function vCaja(mes) {
+    if (esDia(mes)) return vCajaDia(mes);
+    if (!mes && local.get('lc-caja-modo', 'mes') === 'dia') return vCajaDia(hoyISO());
     const m0 = mes && /^\d{4}-\d{2}$/.test(mes) ? mes + '-01' : mesISO(hoyISO());
     const t0 = new Date(m0 + 'T00:00:00').toISOString(), t1 = new Date(mesMas(m0, 1) + 'T00:00:00').toISOString();
     const [rc, lista, cobrosMes] = await Promise.all([rpc('resumen_caja', { p_mes: m0 }),
@@ -1750,15 +1782,7 @@
     else if (!filasV.length) movs.append(el('div', { class: 'vacio' }, 'Ningún movimiento coincide.'));
     pend.forEach((k) => movs.append(el('div', { class: 'item', style: 'cursor:default' }, el('div', { class: 'crece' }, el('div', { class: 'nom' }, k.categoria), el('div', { class: 'sub' }, '⏳ Por subir')),
       el('div', { class: 'monto ' + (k.tipo === 'ingreso' ? 'verde' : 'rojo') }, (k.tipo === 'ingreso' ? '+' : '−') + pesos(k.monto)))));
-    filasV.forEach((k) => movs.append(k.cobro ? el('a', { class: 'item', href: '#cliente/' + k.cliente, style: 'color:inherit;text-decoration:none' },
-      el('div', { class: 'avatar', style: 'background:var(--ok)' }, '＋'),
-      el('div', { class: 'crece' }, el('div', { class: 'nom' }, 'Cobro · ' + ((cliente(k.cliente) || {}).nombre || 'Cliente') + (k.descripcion ? ' · ' + k.descripcion : '')),
-        el('div', { class: 'sub' }, fechaCorta(k.fecha) + ' ' + hora(k.fecha) + ' · ' + (k.medio || 'efectivo') + ' · Me deben')),
-      el('div', { class: 'monto verde' }, '+' + pesos(k.monto))) : el('button', { class: 'item', type: 'button', style: k.anulado_at ? 'opacity:.5' : '', onclick: () => menuCaja(k) },
-      el('div', { class: 'avatar', style: 'background:' + (k.tipo === 'ingreso' ? 'var(--ok)' : 'var(--deuda)') }, k.tipo === 'ingreso' ? '＋' : '－'),
-      el('div', { class: 'crece' }, el('div', { class: 'nom', style: k.anulado_at ? 'text-decoration:line-through' : '' }, k.categoria + (k.descripcion ? ' · ' + k.descripcion : '')),
-        el('div', { class: 'sub' }, fechaCorta(k.fecha) + ' ' + hora(k.fecha) + ' · ' + k.medio + (k.anulado_at ? ' · anulado' : ''))),
-      el('div', { class: 'monto ' + (k.tipo === 'ingreso' ? 'verde' : 'rojo') }, (k.tipo === 'ingreso' ? '+' : '−') + pesos(k.monto)))));
+    filasV.forEach((k) => movs.append(filaCaja(k)));
     };
     if (window.CFX_FILTRO) fxCj = CFX_FILTRO.montar(barraCj, { buscar: 'Buscar movimiento…', clave: 'bil-caja',
       grupos: [{ k: 'tipo', t: 'Tipo', op: [['ingreso', 'Ingreso'], ['gasto', 'Gasto'], ['cobro', 'Cobro de deuda']] }, { k: 'cat', t: 'Categoría', todos: 'Todas', op: opCat, auto: true },
@@ -1766,9 +1790,23 @@
       orden: [['', 'Recientes'], ['antiguo', 'Antiguos'], ['monto', 'Mayor monto']], alCambiar: () => { if (listoCj) pintarCj(); } });
     listoCj = true;
     pintarCj();
+    // G191: resumen por día del mes (lo que entró y salió cada día), tocar = ver y cerrar ese día.
+    const porDia = {};
+    filas.filter((k) => !k.anulado_at).forEach((k) => { const d = fechaISO(k.fecha), x = porDia[d] || (porDia[d] = { dia: d, entra: 0, sale: 0, n: 0 });
+      if (k.cobro || k.tipo === 'ingreso') x.entra += k.monto; else x.sale += k.monto; x.n++; });
+    const dias = Object.values(porDia).sort((x, y) => (x.dia < y.dia ? 1 : -1));
+    const cerr = dias.length ? await diasCerrados() : null;
+    const listaDias = dias.length ? el('details', { class: 'tarjeta mb', id: 'cjDias', open: local.get('lc-caja-dias', true) || null, ontoggle: (e) => local.set('lc-caja-dias', e.target.open) },
+      el('summary', { style: 'cursor:pointer' }, el('strong', null, '📆 Día por día (' + dias.length + (dias.length === 1 ? ' día' : ' días') + ')')),
+      el('div', { class: 'lista mt' }, dias.map((x) => el('a', { class: 'item', href: '#caja/' + x.dia, style: 'color:inherit;text-decoration:none', 'data-dia': x.dia },
+        el('div', { class: 'crece' }, el('div', { class: 'nom' }, diaCorto(x.dia)),
+          el('div', { class: 'sub' }, 'Entró ' + pesos(x.entra) + ' · Salió ' + pesos(x.sale) + ' · ' + x.n + (x.n === 1 ? ' movimiento' : ' movimientos'))),
+        cerr && cerr[x.dia] ? el('span', { class: 'tag verde', title: 'Día cerrado' }, '🔒') : null,
+        el('div', { class: 'monto ' + (x.entra - x.sale >= 0 ? 'verde' : 'rojo') }, pesos(x.entra - x.sale)))))) : null;
     const barraCat = (x, max, ing) => el('div', { class: 'cat-barra' + (ing ? ' ing' : '') }, el('span', { class: 'cortar' }, x.categoria), el('strong', null, pesos(x.monto)),
       el('div', { class: 'barra' }, el('i', { style: 'width:' + Math.round(x.monto * 100 / max) + '%' })));
     pintar(
+      chipsModoCaja('mes', esMesActual ? hoyISO() : m0),
       el('div', { class: 'fila entre mb' },
         el('a', { class: 'btn-icono', href: '#caja/' + mesMas(m0, -1).slice(0, 7), style: 'text-decoration:none', 'aria-label': 'Mes anterior' }, '‹'),
         el('h2', { style: 'margin:0' }, mesTexto(m0)),
@@ -1787,6 +1825,7 @@
       // G156: el cierre de caja también directo aquí (antes solo desde Más).
       esMesActual ? el('a', { class: 'btn ancho mb', href: '#cierre', style: 'text-decoration:none' }, '💵 Cierre de caja' + (mod('cierre_caja') ? '' : ' 🧩')) : null,
       tarjetaMetas(rc),
+      listaDias,
       el('div', { class: 'dos-col' },
         el('div', { class: 'tarjeta' }, el('h2', null, '¿En qué se fue la plata?'),
           gastos.length ? gastos.map((x) => barraCat(x, maxG)) : el('p', { class: 'sutil' }, 'Sin gastos este mes.')),
@@ -1796,6 +1835,64 @@
           rc.fiado ? el('p', { class: 'sutil mt' }, 'Además fiaste ' + pesos(rc.fiado) + ' este mes (plata por cobrar).') : null)),
       el('div', { class: 'fila entre mt' }, el('h3', { style: 'margin:0' }, 'Movimientos'), el('button', { class: 'btn chico', type: 'button', onclick: gestionarCategorias }, '🏷️ Categorías')),
       el('div', { class: 'mt' }, barraCj, movs));
+  }
+
+  // ================= G191 · 📆 CAJA DEL DÍA =================
+  // Todo lo de un día (ingresos, gastos y cobros de deudas) con su balance, y el botón para cerrarlo. Pensado para jornadas sueltas (ferias).
+  async function vCajaDia(dia) {
+    const hoy = hoyISO(), d = esDia(dia) && dia <= hoy ? dia : hoy, esHoy = d === hoy;
+    const t0 = new Date(d + 'T00:00:00').toISOString(), t1 = new Date(sumarDias(d, 1) + 'T00:00:00').toISOString();
+    const verCierre = mod('cierre_caja') && diasEntre(d, hoy) <= 62;
+    const [lista, movsCli, cie] = await conCarga(() => Promise.all([
+      sb.from('caja').select('*').gte('fecha', t0).lt('fecha', t1).order('fecha', { ascending: false }).limit(500),
+      sb.from('movimientos').select('id,cliente,tipo,monto,medio,fecha,descripcion').in('tipo', ['abono', 'cargo']).is('anulado_at', null).gte('fecha', t0).lt('fecha', t1).limit(500),
+      verCierre ? rpc('cierre_ver', { p_dia: d }).catch(() => null) : null]));
+    if (lista.error) throw LC.traducir(lista.error);
+    const cobros = (movsCli.data || []).filter((m) => m.tipo === 'abono').map((m) => ({ ...m, cobro: true }));
+    const fiado = (movsCli.data || []).filter((m) => m.tipo === 'cargo').reduce((a, m) => a + m.monto, 0);
+    const filas = [...lista.data, ...cobros].sort((x, y) => (x.fecha < y.fecha ? 1 : -1)), vivas = filas.filter((k) => !k.anulado_at);
+    const pend = cola().filter((x) => x.k === 'caja' && fechaISO(x.fecha) === d);
+    const suma = (f) => vivas.filter(f).reduce((a, k) => a + k.monto, 0);
+    const ventas = suma((k) => !k.cobro && k.tipo === 'ingreso'), cobrado = suma((k) => k.cobro), gastos = suma((k) => !k.cobro && k.tipo === 'gasto');
+    const entra = ventas + cobrado, bal = entra - gastos;
+    const porMedio = {}; vivas.filter((k) => k.cobro || k.tipo === 'ingreso').forEach((k) => { const m = k.medio || 'efectivo'; porMedio[m] = (porMedio[m] || 0) + k.monto; });
+    const nomMedio = Object.fromEntries(MEDIOS);
+    const c = cie && cie.cierre;
+    const fecha = el('input', { id: 'cjDia', type: 'date', value: d, max: hoy, 'aria-label': 'Elegir día', onchange: (e) => { if (esDia(e.target.value)) location.hash = 'caja/' + e.target.value; } });
+    const titulo = esHoy ? 'Hoy' : d === sumarDias(hoy, -1) ? 'Ayer' : fechaLarga(d).replace(/^./, (x) => x.toUpperCase());
+    const anotar = (t) => '#anotar/' + t + (esHoy ? '' : '/' + d);
+    const movs = el('div', { class: 'lista', id: 'cjDiaMovs' });
+    pend.forEach((k) => movs.append(el('div', { class: 'item', style: 'cursor:default' }, el('div', { class: 'crece' }, el('div', { class: 'nom' }, k.categoria), el('div', { class: 'sub' }, '⏳ Por subir')),
+      el('div', { class: 'monto ' + (k.tipo === 'ingreso' ? 'verde' : 'rojo') }, (k.tipo === 'ingreso' ? '+' : '−') + pesos(k.monto)))));
+    filas.forEach((k) => movs.append(filaCaja(k, true)));
+    if (!filas.length && !pend.length) movs.append(el('div', { class: 'vacio' }, el('span', { class: 'ico' }, '📆'), esHoy ? 'Aún no anotas nada hoy. Toca ＋ Ingreso o － Gasto.' : 'Sin movimientos este día.'));
+    // Cerrar el día: usa el cierre de caja (cuadra el efectivo). Queda marcado 🔒 en la lista de días.
+    const tarjetaCierre = c
+      ? el('div', { class: 'tarjeta mb', id: 'cjCerrado' }, el('div', { class: 'fila entre', style: 'gap:8px' },
+          el('div', null, el('div', { class: 'nom' }, '🔒 Día cerrado'), el('div', { class: 'sub sutil' }, 'Contaste ' + pesos(c.contado) + ' en efectivo' + (c.retiro ? ' · sacaste ' + pesos(c.retiro) : ''))),
+          el('span', { class: 'tag ' + (c.diferencia === 0 ? 'verde' : 'rojo') }, c.diferencia === 0 ? '✓ Cuadra' : (c.diferencia > 0 ? 'Sobran ' : 'Faltan ') + pesos(Math.abs(c.diferencia)))),
+        el('a', { class: 'btn ancho mt', href: '#cierre/' + d, style: 'text-decoration:none' }, '✏️ Ver o corregir el cierre'))
+      : diasEntre(d, hoy) <= 62 ? el('a', { class: 'btn primario ancho mb', id: 'cjCerrar', href: '#cierre/' + d, style: 'text-decoration:none' }, '🔒 Cerrar ' + (esHoy ? 'el día de hoy' : 'este día') + (mod('cierre_caja') ? '' : ' 🧩')) : null;
+    pintar(
+      chipsModoCaja('dia', d),
+      el('div', { class: 'fila entre mb' },
+        el('a', { class: 'btn-icono', href: '#caja/' + sumarDias(d, -1), style: 'text-decoration:none', 'aria-label': 'Día anterior' }, '‹'),
+        el('h2', { style: 'margin:0;text-align:center' }, titulo),
+        esHoy ? el('span', { style: 'width:42px' }) : el('a', { class: 'btn-icono', href: '#caja/' + sumarDias(d, 1), style: 'text-decoration:none', 'aria-label': 'Día siguiente' }, '›')),
+      el('div', { class: 'fila mb', style: 'gap:8px' }, fecha, esHoy ? null : el('a', { class: 'btn chico', href: '#caja/' + hoy, style: 'text-decoration:none;white-space:nowrap' }, 'Ir a hoy')),
+      el('div', { class: 'kpi hero mb', id: 'cjDiaBal' }, el('div', { class: 't' }, 'Balance del día'), el('div', { class: 'grande' }, pesos(bal)),
+        el('div', { class: 't' }, 'Entró ' + pesos(entra) + ' · Salió ' + pesos(gastos))),
+      el('div', { class: 'grid3 mb' },
+        el('div', { class: 'kpi' }, el('div', { class: 't' }, 'Ventas e ingresos'), el('div', { class: 'v verde' }, pesos(ventas))),
+        el('div', { class: 'kpi' }, el('div', { class: 't' }, 'Cobros de deudas'), el('div', { class: 'v verde' }, pesos(cobrado))),
+        el('div', { class: 'kpi' }, el('div', { class: 't' }, 'Gastos'), el('div', { class: 'v rojo' }, pesos(gastos)))),
+      Object.keys(porMedio).length ? el('p', { class: 'sutil', id: 'cjDiaMedios' }, 'Entró por: ' + Object.entries(porMedio).map(([m, v]) => (nomMedio[m] || m) + ' ' + pesos(v)).join(' · ')) : null,
+      fiado ? el('p', { class: 'sutil' }, 'Además fiaste ' + pesos(fiado) + ' este día (plata por cobrar).') : null,
+      el('div', { class: 'grid2 mb' },
+        el('a', { class: 'btn verde', href: anotar('ingreso') }, '＋ Ingreso'), el('a', { class: 'btn rojo', href: anotar('gasto') }, '－ Gasto')),
+      tarjetaCierre,
+      el('h3', { class: 'mt' }, 'Movimientos del día'), movs,
+      el('a', { class: 'btn texto ancho mt', href: '#caja/' + d.slice(0, 7), style: 'text-decoration:none', onclick: () => local.set('lc-caja-modo', 'mes') }, '📅 Ver el mes completo'));
   }
 
   function tarjetaMetas(rc) {
@@ -1858,8 +1955,8 @@
   }
 
   const btrimNom = (v) => String(v || '').trim().replace(/\s+/g, ' ');
-  async function formCaja(tipo) {
-    let monto = '', cat = '', medio = 'efectivo', fecha = '', prod = null; // G175: prod = { p, cant }
+  async function formCaja(tipo, diaIni) {
+    let monto = '', cat = '', medio = 'efectivo', fecha = diaIni || '', prod = null; // G175: prod = { p, cant }
     let cats = await categoriasDe(tipo);
     if (!S.productos.length) await cargarProductos().catch(() => {});
     const prods = el('div', { class: 'rapidos' }), prodSel = el('div', { id: 'cjProd' });
@@ -1902,6 +1999,8 @@
       if (!m || m < 1) return toast('Escribe un monto', { error: true });
       if (!cat) return toast('Elige una categoría', { error: true });
       guardar.disabled = true;
+      // G191: vuelve al día donde anotaste si la Caja está por día (o si anotaste en otra fecha).
+      const vuelta = fecha && fecha !== hoyISO() ? 'caja/' + fecha : local.get('lc-caja-modo', 'mes') === 'dia' ? 'caja/' + hoyISO() : 'caja';
       const mov = { k: 'caja', id: uuid(), tipo, monto: m, categoria: cat, descripcion: descIn.value.trim() || (prod ? prod.cant + ' × ' + prod.p.nombre : null), medio,
         producto: prod ? prod.p.id : null, cantidad: prod ? prod.cant : null,
         fecha: fecha ? new Date(fecha + 'T' + new Date().toTimeString().slice(0, 8)).toISOString() : new Date().toISOString() };
@@ -1916,12 +2015,12 @@
         }
         if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
         if (mov.producto) cargarProductos().catch(() => {});
-        location.hash = 'caja';
+        location.hash = vuelta;
         toast((tipo === 'ingreso' ? 'Ingreso ' : 'Gasto ') + pesos(m) + ' ✓', { accion: { texto: 'Deshacer', fn: async () => {
           try { await rpc('anular_caja', { p_id: mov.id, p_motivo: 'Deshecho al instante' }); toast('Deshecho'); router(true); } catch (e) { error(e); }
         } } });
       } catch (e) {
-        if (e.pista === 'RED') { guardarCola([...cola(), mov]); toast('Guardado sin internet ⏳ Se subirá solo.'); location.hash = 'caja'; }
+        if (e.pista === 'RED') { guardarCola([...cola(), mov]); toast('Guardado sin internet ⏳ Se subirá solo.'); location.hash = vuelta; }
         else error(e);
       } finally { guardar.disabled = false; }
     } }, 'Guardar');
@@ -1936,8 +2035,8 @@
       el('h3', { class: 'mt' }, 'Categoría'), chips,
       el('h3', null, tipo === 'ingreso' ? '¿Cómo te pagaron?' : '¿Cómo pagaste?'), medios,
       el('div', { class: 'mt' }, descIn),
-      el('details', { class: 'mt' }, el('summary', { class: 'sutil', style: 'cursor:pointer' }, 'Otra fecha'),
-        el('input', { type: 'date', class: 'mt', max: hoyISO(), min: sumarDias(hoyISO(), -365), oninput: (e) => { fecha = e.target.value; } })),
+      el('details', { class: 'mt', open: !!diaIni }, el('summary', { class: 'sutil', style: 'cursor:pointer' }, diaIni ? 'Fecha: ' + fechaLarga(diaIni) : 'Otra fecha'),
+        el('input', { type: 'date', class: 'mt', id: 'cjFecha', value: diaIni || null, max: hoyISO(), min: sumarDias(hoyISO(), -365), oninput: (e) => { fecha = e.target.value; } })),
       guardar);
     pintarTodo();
   }
@@ -2351,6 +2450,7 @@
         el('p', null, '📲 Lo que entra por transferencia o tarjeta va directo a tu cuenta: se muestra aparte y no se cuenta.'),
         el('p', null, '💸 Si al cerrar depositas o transfieres el efectivo al banco, anótalo en "Lo que sacaste". Mañana partes con lo que quedó.'))),
       cmp('Día', fecha),
+      el('a', { class: 'btn texto ancho mb', id: 'ccVerDia', href: '#caja/' + d, style: 'text-decoration:none' }, '📆 Ver todo lo de este día'),
       sinEf ? el('div', { class: 'banda info mb', id: 'ccSinEf' }, 'Hoy no hubo efectivo. Si todo fue por transferencia, pon 0 en lo que contaste y cierra.') : null,
       el('div', { class: 'tarjeta' }, cmp('💵 Efectivo con que partiste', ini), lin('➕ Ventas en efectivo', pesos(x.ventas), 'verde'), lin('➕ Abonos en efectivo', pesos(x.abonos), 'verde'),
         lin('➖ Gastos en efectivo', pesos(x.gastos), 'rojo'), el('hr'), el('div', { class: 'fila entre', style: 'gap:8px' }, el('span', null, 'Debería haber'), esp),
