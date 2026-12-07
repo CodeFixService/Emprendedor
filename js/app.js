@@ -1154,10 +1154,13 @@
   function elegirCliente(tipo) {
     const busc = el('input', { type: 'search', placeholder: '🔎 Buscar cliente', 'aria-label': 'Buscar cliente' });
     const lista = el('div', { class: 'lista' });
+    let fx = null;
     const pintarL = () => {
       const q = norm(busc.value);
       let l = S.clientes.filter((c) => c.estado === 'activo' || c.saldo > 0);
-      if (q) l = l.filter((c) => norm(c.nombre).includes(q) || norm(c.apodo).includes(q));
+      // G196 CM #4 🔎: con el núcleo, el buscador con filtros (CFX_FILTRO): Deben / Al día y orden Recientes · A–Z · Mayor deuda.
+      if (fx) l = fx.filtrar(l.slice().sort((a, b) => (b.ultimo_mov || '') > (a.ultimo_mov || '') ? 1 : -1), { texto: (c) => (c.nombre || '') + ' ' + (c.apodo || ''), nombre: (c) => c.nombre, deuda: (c) => c.saldo > 0 ? 'debe' : 'aldia', saldo: (c) => +c.saldo || 0 });
+      else if (q) l = l.filter((c) => norm(c.nombre).includes(q) || norm(c.apodo).includes(q));
       else l = l.sort((a, b) => (b.ultimo_mov || '') > (a.ultimo_mov || '') ? 1 : -1);
       vaciar(lista);
       lista.append(el('button', { class: 'item', type: 'button', onclick: () => formCliente() }, el('div', { class: 'avatar', style: 'background:var(--marca)' }, '＋'), el('div', { class: 'crece nom' }, 'Nuevo cliente')));
@@ -1165,10 +1168,13 @@
         el('div', { class: 'monto ' + (c.saldo > 0 ? 'rojo' : 'verde') }, c.saldo > 0 ? pesos(c.saldo) : '✓'))));
     };
     busc.oninput = pintarL;
+    const barra = window.CFX_FILTRO ? el('div') : busc;
     pintar(el('div', { class: 'fila mb' }, el('a', { class: 'btn-icono', href: '#anotar', style: 'text-decoration:none', 'aria-label': 'Volver' }, '←'),
-      el('h2', { style: 'margin:0' }, tipo === 'abono' ? '¿Quién te pagó?' : '¿A quién le fías?')), busc, el('div', { class: 'mt' }, lista));
+      el('h2', { style: 'margin:0' }, tipo === 'abono' ? '¿Quién te pagó?' : '¿A quién le fías?')), barra, el('div', { class: 'mt' }, lista));
+    if (barra !== busc) fx = CFX_FILTRO.montar(barra, { buscar: 'Buscar cliente', grupos: [{ k: 'deuda', t: 'Estado', op: [['debe', 'Deben'], ['aldia', 'Al día']] }],
+      orden: [['', 'Recientes'], ['az', 'A–Z'], ['saldo', 'Mayor deuda']], alCambiar: () => { if (fx) pintarL(); } });
     pintarL();
-    if (S.clientes.length > 8) setTimeout(() => busc.focus(), 50);
+    if (S.clientes.length > 8) setTimeout(() => (fx ? barra.querySelector('input') || busc : busc).focus(), 50);
   }
 
   // ================= MÁS =================
