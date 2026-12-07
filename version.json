@@ -1,6 +1,6 @@
 {
-  "version": "1.21.170",
-  "bd": 92,
+  "version": "1.21.171",
+  "bd": 93,
   "funcion": "1.4.2",
-  "notas": "🧩 Módulos: ahora ves ✅ Incluidos, 🧩 Tuyos (con fecha y origen) y 🛒 Disponibles, con ofertas y 🏷️ cupones."
+  "notas": "💰 Caja: con cuánto partiste el mes · ☑️ casillas chicas · 🧮 Calculadora en Más (promedio, %, margen, IVA y tus productos)."
 }

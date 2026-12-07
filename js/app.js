@@ -151,6 +151,7 @@
   async function cargarProductos() {
     const { data } = await sb.from('productos').select('id,nombre,precio,orden,costo,stock').order('orden');
     S.productos = data || [];
+    if (window.CFX_CALC) CFX_CALC.productos = () => (S.productos || []).map((p) => ({ nombre: p.nombre, precio: Number(p.precio) || 0 }));  // G196 #13: 🏷️ en la calculadora
   }
   const cliente = (id) => S.clientes.find((c) => c.id === id);
   let refrescoPendiente = null;
@@ -304,6 +305,7 @@
         d && a('#reportes', 'Reportes', '', 'grafico', 'estadisticas'),
         d && a('#productos', 'Productos frecuentes', 'Precios, costo y stock', 'etiqueta', 'stock inventario'),
         a('#cierre', 'Cierre de caja', 'Cuadra el efectivo del día', 'caja'),
+        window.CFX_CALC && { t: 'Calculadora', d: 'Promedio, %, margen, IVA, cuotas', ico: 'calculadora', extra: 'calcular promedio porcentaje iva margen descuento cuotas', accion: () => CFX_CALC.abrir({ titulo: 'Calculadora' }) },
         d && a('#pagar', 'Cuentas por pagar', 'Lo que debes a proveedores', 'pesos', 'proveedores'),
         d && a('#fijos', 'Gastos fijos', 'Se anotan solos cada mes', 'repetir'),
         d && a('#ajustes', 'Ajustes del negocio', 'Nombre, WhatsApp, mensajes y cobros', 'ajustes', 'banco transferencia whatsapp'),
@@ -1198,6 +1200,7 @@
       d && { k: 'reportes', ico: icoH('grafico', 20), t: 'Reportes', grupo: g, ir: '#reportes' },
       d && { k: 'conexiones', ico: icoH('enlace', 20), t: 'Billeteras conectadas', dato: prem() ? '' : '🔒 PRO', grupo: g, ir: '#conexiones' },
       d && { k: 'productos', ico: icoH('etiqueta', 20), t: 'Productos frecuentes', grupo: g, ir: '#productos' },
+      window.CFX_CALC && { k: 'calculadora', ico: '🧮', t: 'Calculadora', d: 'Promedio, %, margen, IVA, cuotas… y tus productos', grupo: g, accion: () => CFX_CALC.abrir({ titulo: 'Calculadora' }) },  // G196 #13 (núcleo)
       d && { k: 'fijos', ico: '🔁', t: 'Gastos fijos', d: 'Se anotan solos cada mes', dato: mod('gastos_fijos') ? '' : '🧩', grupo: g, ir: '#fijos' },
       d && { k: 'contador', ico: '🧮', t: 'Link para el contador', dato: mod('contador') ? '' : '🧩', grupo: g, ir: '#contador' },
       d && { k: 'pagar', ico: '📤', t: 'Cuentas por pagar', d: 'Lo que debes a proveedores', dato: mod('cuentas_pagar') ? '' : '🧩', grupo: g, ir: '#pagar' },
