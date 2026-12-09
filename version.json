@@ -1,6 +1,6 @@
 {
-  "version": "1.21.171",
-  "bd": 93,
+  "version": "1.21.172",
+  "bd": 94,
   "funcion": "1.4.2",
-  "notas": "💰 Caja: con cuánto partiste el mes · ☑️ casillas chicas · 🧮 Calculadora en Más (promedio, %, margen, IVA y tus productos)."
+  "notas": "🛠️ Arreglos: los avisos de módulos por vencer ya no fallan si una cuenta fue borrada · el estado del servidor responde rápido."
 }
