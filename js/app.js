@@ -1554,28 +1554,24 @@
       ['Cobrar a todos de una', '🔒', '✓'], ['Recibos con imagen', '🔒', '✓'], ['Reportes avanzados y Excel', '🔒', '✓'], ['Metas y presupuesto', '🔒', '✓'],
       ['Tonos y mensaje propio', '🔒', '✓'], ['Historial completo y PDF', '6 meses', '✓'],
       ['Billeteras conectadas', '🔒', (cfg.conexiones_incluidas || 10) + ' (+ más)']];
-    pintar(el('h2', null, 'Mi plan'),
-      el('div', { class: 'tarjeta ' + (pl.estado === 'free' ? '' : 'hero') },
-        el('div', { class: 't' }, 'Tu billetera'), el('div', { class: 'grande', style: 'font-size:1.8em' }, titulo), el('div', { class: 't' }, sub),
-        pend ? el('div', { class: 'tag naranjo mt' }, '⏳ Pago en revisión') : null),
-      pl.estado === 'free' ? el('div', { class: 'tarjeta' }, el('h2', null, 'Tu uso este mes (Free)'),
-        barra('Clientes activos', u.clientes, ln.clientes), barra('Fiados y abonos', u.movimientos, ln.movimientos), barra('Ingresos y gastos', u.caja, ln.caja),
-        barra('Ventas en cuotas activas', u.cuotas, ln.cuotas), barra('Comprobantes recibidos', u.comprobantes, ln.comprobantes)) : null,
-      el('div', { class: 'tarjeta' }, el('h2', null, 'Free y Pro'),
-        el('table', { class: 'comparar' }, el('tr', null, el('th', null, ''), el('th', null, 'Free'), el('th', null, 'Pro ⭐')),
-          comp.map(([t, f, p2]) => el('tr', null, el('td', null, t), el('td', null, String(f)), el('td', null, String(p2)))))),
-      el('div', { class: 'tarjeta', id: 'activar' }, el('h2', null, pl.estado === 'pro' ? 'Renovar Pro' : 'Activar Pro'),
-        el('div', { class: 'plan-elegir' },
-          el('button', { class: 'plan-op', type: 'button', onclick: () => pasarPro() }, el('span', { class: 'sutil' }, 'Mensual'), el('span', { class: 'p' }, pesos(pn.mensual)), el('span', { class: 'sutil' }, 'al mes, sin contrato')),
-          pn.anual ? el('button', { class: 'plan-op activo', type: 'button', onclick: () => pasarPro() }, el('span', { class: 'sutil' }, 'Anual'), el('span', { class: 'p' }, pesos(pn.anual)),
-            ahorroAnual() > 0 ? el('span', { class: 'tag verde' }, 'Ahorras ' + ahorroAnual() + '%') : el('span', { class: 'sutil' }, 'un solo pago al año')) : null),
-        pl.conexiones_extra ? el('p', { class: 'sutil' }, 'Incluye ' + pl.conexiones_extra + ' paquete' + (pl.conexiones_extra > 1 ? 's' : '') + ' de conexiones extra.') : null,
-        pend ? el('div', { class: 'banda aviso' }, '⏳ Tu pago está en revisión. Te avisamos apenas se apruebe.') : null,
-        el('div', { class: 'col' },
-          el('button', { class: 'btn primario', type: 'button', disabled: pend, onclick: () => pasarPro() }, LC.ico('estrella', 18), pl.estado === 'pro' ? 'Pagar Pro' : 'Pasar a Pro'),
-          el('button', { class: 'btn', type: 'button', onclick: quieroPro }, '💬 Ayúdame por soporte'),
-          cfg.dias_referido > 0 ? el('a', { class: 'btn texto', href: '#invita' }, '🎁 O gana Pro gratis invitando a otros negocios') : null)),
-      el('p', { class: 'sutil' }, 'Te avisamos antes de que venza cada mensualidad. Si no pagas, vuelves a Free: tu billetera sigue funcionando y no se borra nada.'));
+    // G198 ⭐ Mi plan universal (núcleo premium.js → CFX_PLAN): igual en las 6 apps; abajo 🧩 Módulos (packs + sueltos).
+    const pf = LC.plan(cfg, 'free'), pp = LC.plan(cfg, 'pro'), z = el('div');
+    const freeBen = pf.beneficios.length ? pf.beneficios : ['Ventas, gastos y fiado', 'Link del cliente con PIN y comprobantes', 'Cobro por WhatsApp (tono amable)',
+      'Hasta ' + ln.clientes + ' clientes activos', ln.movimientos + ' fiados y abonos al mes', ln.caja + ' ingresos y gastos al mes', 'Historial de 6 meses'];
+    const extra = el('div', { class: 'col' },
+      pl.conexiones_extra ? el('p', { class: 'sutil' }, 'Incluye ' + pl.conexiones_extra + ' paquete' + (pl.conexiones_extra > 1 ? 's' : '') + ' de conexiones extra.') : null,
+      el('button', { class: 'btn', type: 'button', onclick: quieroPro }, '💬 Ayúdame por soporte'),
+      cfg.dias_referido > 0 ? el('a', { class: 'btn texto', href: '#invita' }, '🎁 O gana Pro gratis invitando a otros negocios') : null);
+    pintar(el('h2', null, 'Mi plan'), z);
+    CFX_PLAN.pintar(z, { rpc, plan: pl.estado === 'pro' ? 'premium' : pl.estado === 'prueba' ? 'prueba' : 'free', nombre: pp.nombre || 'Pro', nota: sub, pendiente: pend,
+      hasta: pl.estado === 'prueba' ? pl.prueba_hasta : pl.hasta, dueno: esDueno(), pagar: pasarPro,
+      uso: pl.estado === 'free' ? [{ t: 'Clientes activos', n: u.clientes, de: ln.clientes }, { t: 'Fiados y abonos', n: u.movimientos, de: ln.movimientos }, { t: 'Ingresos y gastos', n: u.caja, de: ln.caja },
+        { t: 'Ventas en cuotas activas', n: u.cuotas, de: ln.cuotas }, { t: 'Comprobantes recibidos', n: u.comprobantes, de: ln.comprobantes }] : [],
+      free: { nombre: pf.nombre, descripcion: pf.descripcion, beneficios: freeBen },
+      premium: { nombre: pp.nombre, descripcion: pp.descripcion, beneficios: pp.beneficios, mensual: pn.mensual || null, anual: pn.anual || null },
+      comparar: comp.map((r) => [r[0], r[1] == null ? '' : r[1], r[2]]), extra,
+      pie: 'Te avisamos antes de que venza cada mensualidad. Si no pagas, vuelves a Free: tu billetera sigue funcionando y no se borra nada.',
+      modulos: esDueno() && { alCambiar: () => setTimeout(() => location.reload(), 1500) } });
   }
   const quieroPro = () => { if (window.CFX_AYUDA) window.CFX_AYUDA.chat(); };
   const ahorroAnual = () => { const n = precios(); return n.anual && n.mensual ? Math.round(100 - n.anual * 100 / (n.mensual * 12)) : 0; };
