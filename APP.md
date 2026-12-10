@@ -2,6 +2,8 @@
 
 (Mapa completo pendiente: G42j.)
 
+- 📴 G199 (piloto sin internet): toda escritura por `escribir()` (js/app.js) → bandeja del núcleo CFX_COLA (IndexedDB, cfx_op = nunca duplica). Sin red: toast "Guardado sin internet ⏳" (pista 'COLA'). `lc-cola-<uid>` vieja se migra sola. Por subir (#pendientes) = bandeja de la cuenta (⚠️ motivo · Anotar igual · Reintentar · Descartar). Pagar fiado/cuota sin red → aviso (anotar Abono). Prueba: SaaS/pruebas/g199d.js.
+
 - G189 (1.21.163 · núcleo 3.92): 🔎 buscador universal (CFX_BUSCAR) arriba del Inicio (js/app.js buscador(), nodo BUS): clientes (S.clientes → #cliente/id), productos, atajos a las #rutas del Más. Prueba: SaaS/pruebas/g189.js billetera.
 
 - G185 b (1.21.157 · bd 90): 🎡 rueda de colores del núcleo en Color de la app (perfil libre:true) · guardar_perfil acepta cualquier #rrggbb (antes solo privado.colores(), que queda sin uso). Prueba: SaaS/pruebas/g185b.js billetera.

@@ -27,6 +27,7 @@
     if (!data.session) { location.replace('../#ingresar'); return; }
     S.uid = data.session.user.id; S.email = data.session.user.email;
     await bloqueoLocal();
+    usarCola(); await migrarColaVieja().catch(() => {});
     LC.registrarSW();
     LC.alPlan = alPlan;
     LC.alBloqueo = alBloqueo;
@@ -112,8 +113,8 @@
   function red() {
     const off = !navigator.onLine;
     $('#estadoRed').classList.toggle('oculto', !off);
-    const n = cola().length;
-    banda('cola', 'aviso', n ? '⏳ ' + n + ' movimiento' + (n > 1 ? 's' : '') + ' por subir' + (off ? ' (sin internet)' : '') : null, off ? null : 'Subir ahora', sincronizar);
+    const n = S.ops.filter((o) => o.estado === 'pendiente').length;
+    banda('cola', 'aviso', n ? '⏳ ' + n + (n > 1 ? ' cosas' : ' cosa') + ' por subir' + (off ? ' (sin internet)' : '') : null, off ? 'Ver' : 'Subir ahora', off ? () => { location.hash = 'pendientes'; } : sincronizar);
   }
 
   async function bloqueoLocal() {
@@ -149,8 +150,10 @@
     local.set('lc-clientes-' + S.uid, data);
   }
   async function cargarProductos() {
-    const { data } = await sb.from('productos').select('id,nombre,precio,orden,costo,stock').order('orden');
-    S.productos = data || [];
+    // G199: la última lista queda guardada en el teléfono (sin red se usa esa).
+    const leer = () => sb.from('productos').select('id,nombre,precio,orden,costo,stock').order('orden');
+    const r = COLA() ? await COLA().leer('bill-productos-' + S.uid, leer) : { datos: (await leer()).data };
+    S.productos = r.datos || [];
     if (window.CFX_CALC) CFX_CALC.productos = () => (S.productos || []).map((p) => ({ nombre: p.nombre, precio: Number(p.precio) || 0 }));  // G196 #13: 🏷️ en la calculadora
   }
   const cliente = (id) => S.clientes.find((c) => c.id === id);
@@ -167,36 +170,68 @@
       .subscribe();
   }
 
-  // ================= Cola sin internet =================
-  const cola = () => local.get('lc-cola-' + S.uid, []);
-  const guardarCola = (c) => { local.set('lc-cola-' + S.uid, c); red(); };
-  let sincronizando = false;
+  // ================= G199 📴 Sin internet: bandeja del núcleo (CFX_COLA) =================
+  // Toda escritura pasa por escribir(): con red = igual que antes (y nunca se duplica: cada envío lleva su op_id);
+  // sin red = queda ⏳ en el teléfono (IndexedDB) y se sube sola al volver la señal. La cola vieja lc-cola-<uid> se migra al abrir.
+  S.ops = [];
+  const COLA = () => window.CFX_COLA || null;
+  const esMov = (o) => o.rpc === 'registrar_movimiento' || o.rpc === 'registrar_caja';
+  const aMov = (o) => {
+    const a = o.args || {}, caja = o.rpc === 'registrar_caja';
+    return { id: a.p_id || o.op_id, op_id: o.op_id, k: caja ? 'caja' : 'mov', cliente: a.p_cliente, tipo: a.p_tipo, monto: a.p_monto, categoria: a.p_categoria, descripcion: a.p_descripcion,
+      medio: a.p_medio, fecha: a.p_fecha, vence: a.p_vence, producto: a.p_producto || null, cantidad: a.p_cantidad || null, forzar: !!a.p_forzar_limite,
+      error: o.estado === 'error' ? o.motivo : null, limite: !!(o.resultado && o.resultado.limite) };
+  };
+  const cola = () => S.ops.filter(esMov).map(aMov);
+  const argsMov = (m) => ({ p_id: m.id, p_cliente: m.cliente, p_tipo: m.tipo, p_monto: m.monto, p_descripcion: m.descripcion, p_medio: m.medio, p_fecha: m.fecha, p_vence: m.vence || null,
+    p_signo: null, p_forzar_limite: !!m.forzar, p_confirmar_dup: true });
+  const argsCaja = (m) => Object.assign({ p_id: m.id, p_tipo: m.tipo, p_monto: m.monto, p_categoria: m.categoria, p_descripcion: m.descripcion, p_medio: m.medio, p_fecha: m.fecha, p_confirmar_dup: true },
+    m.producto ? { p_producto: m.producto, p_cantidad: m.cantidad } : {});
+  const etiquetaMov = (m) => m.k === 'caja' ? (m.tipo === 'ingreso' ? 'Ingreso ' : 'Gasto ') + pesos(m.monto) + (m.categoria ? ' · ' + m.categoria : '')
+    : (m.tipo === 'cargo' ? 'Fiado ' : 'Abono ') + pesos(m.monto) + ' · ' + ((cliente(m.cliente) || {}).nombre || 'Cliente');
+  // Deja movimientos en la bandeja (op_id = id del movimiento: si se repite, el servidor no lo anota dos veces).
+  async function encolarMovs(movs) {
+    if (!COLA()) throw new LC.ErrorApp('Sin conexión a internet. Revisa tu señal e intenta de nuevo.', 'RED');
+    for (const m of movs) await COLA().poner(m.k === 'caja' ? 'registrar_caja' : 'registrar_movimiento', m.k === 'caja' ? argsCaja(m) : argsMov(m), { op_id: m.id, etiqueta: etiquetaMov(m) });
+  }
+  // Escribir en el servidor: hecho → devuelve la respuesta · sin red → lanza pista 'COLA' (quedó ⏳) · rechazo → lanza el error de siempre (no queda en la bandeja).
+  async function escribir(nombre, params, etiqueta) {
+    const C = COLA(); if (!C) return rpc(nombre, params);
+    const r = await C.poner(nombre, params || {}, { etiqueta: etiqueta || nombre.replace(/_/g, ' ') });
+    if (r.estado === 'hecho') return r.resultado;
+    if (r.estado === 'pendiente') throw new LC.ErrorApp('Guardado sin internet ⏳ Se subirá solo.', 'COLA');
+    await C.descartar(r.op_id, true);
+    if (r.resultado !== undefined) return r.resultado;  // respuesta "ok" con límite/duplicado: la pantalla pregunta como siempre
+    throw LC.traducir(r.error || { message: r.motivo });
+  }
+  async function migrarColaVieja() {
+    const k = 'lc-cola-' + S.uid, vieja = local.get(k, []);
+    if (!vieja.length || !COLA()) return;
+    for (const m of vieja) await COLA().poner(m.k === 'caja' ? 'registrar_caja' : 'registrar_movimiento', m.k === 'caja' ? argsCaja(m) : argsMov(m), { op_id: m.id, etiqueta: etiquetaMov(m) });
+    local.del(k);
+  }
+  function usarCola() {
+    const C = COLA(); if (!C) return;
+    // Respuestas "ok" que en verdad no anotaron nada → ⚠️ en Por subir con el motivo.
+    const malo = (d) => d && typeof d === 'object' && d.ok === false ? (d.limite ? 'Supera el límite de fiado (' + pesos(d.limite) + ')' : d.duplicado ? 'Parece repetido' : d.motivo || 'No se anotó') : null;
+    ['registrar_movimiento', 'registrar_caja', 'crear_venta_cuotas', 'pagar_fiado', 'pagar_cuota'].forEach((f) => C.revisar(f, malo));
+    C.revisar('crear_cliente', (d) => d && d.duplicado ? 'Ya existe ' + (d.duplicado.nombre || 'un cliente igual') : null);
+    let antes = 0;
+    C.al((u) => {
+      S.ops = (u.ops || []).filter((o) => o.app === 'billetera' && (!o.uid || o.uid === S.uid));
+      const n = S.ops.filter((o) => o.estado === 'pendiente').length;
+      if (n < antes && navigator.onLine) { toast('✓ Se subió lo anotado sin internet'); cargarClientes().then(refrescarVista).catch(() => {}); refrescarEstado().catch(() => {}); }
+      antes = n;
+      if (S.neg) red();
+      if (S.vista === 'pendientes') vPendientes();
+    });
+    C.usar(sb, { app: 'billetera', uid: S.uid });
+  }
   async function sincronizar() {
-    if (sincronizando || !navigator.onLine) return;
-    const c = cola(); if (!c.length) return;
-    sincronizando = true;
-    let subidos = 0;
-    try {
-      for (const m of c) {
-        if (m.error) continue;
-        try {
-          if (m.k === 'caja') {
-            await rpc('registrar_caja', { p_id: m.id, p_tipo: m.tipo, p_monto: m.monto, p_categoria: m.categoria, p_descripcion: m.descripcion, p_medio: m.medio, p_fecha: m.fecha, p_confirmar_dup: true, ...(m.producto ? { p_producto: m.producto, p_cantidad: m.cantidad } : {}) });
-            guardarCola(cola().filter((x) => x.id !== m.id)); subidos++; continue;
-          }
-          const r = await rpc('registrar_movimiento', { p_id: m.id, p_cliente: m.cliente, p_tipo: m.tipo, p_monto: m.monto, p_descripcion: m.descripcion,
-            p_medio: m.medio, p_fecha: m.fecha, p_vence: m.vence, p_signo: null, p_forzar_limite: !!m.forzar, p_confirmar_dup: true });
-          if (r.ok) { guardarCola(cola().filter((x) => x.id !== m.id)); subidos++; }
-          else if (r.limite) guardarCola(cola().map((x) => x.id === m.id ? { ...x, error: 'Supera el límite de fiado (' + pesos(r.limite) + ')', limite: true } : x));
-        } catch (e) {
-          if (e.pista === 'RED') break;
-          guardarCola(cola().map((x) => x.id === m.id ? { ...x, error: e.message } : x));
-        }
-      }
-    } finally { sincronizando = false; }
-    if (subidos) { toast('✓ Se subieron ' + subidos + ' movimientos'); await cargarClientes().catch(() => {}); refrescarVista(); }
+    if (!COLA() || !navigator.onLine) return red();
+    await COLA().enviar();
     red();
-    if (cola().some((x) => x.error)) banda('colaerr', 'error', 'Hay movimientos que no se pudieron subir.', 'Revisar', () => { location.hash = 'pendientes'; });
+    if (S.ops.some((x) => x.estado === 'error')) banda('colaerr', 'error', 'Hay cosas anotadas sin internet que el servidor no aceptó.', 'Revisar', () => { location.hash = 'pendientes'; });
     else banda('colaerr');
   }
 
@@ -414,13 +449,13 @@
           let creados = 0; const errores = [];
           for (const f of filas) {
             try {
-              const r = await rpc('crear_cliente', { p_nombre: f.nombre, p_apodo: f.apodo || null, p_telefono: f.telefono || null, p_rut: null, p_nota: f.nota || null, p_limite: null, p_pin: null,
+              const r = await escribir('crear_cliente', { p_nombre: f.nombre, p_apodo: f.apodo || null, p_telefono: f.telefono || null, p_rut: null, p_nota: f.nota || null, p_limite: null, p_pin: null,
                 p_saldo_inicial: f.saldo || 0, p_forzar: false, p_autorizado: true });
               if (r && r.duplicado) errores.push({ fila: f._fila, msg: 'ya existe (mismo teléfono)' }); else creados++;
-            } catch (e) { errores.push({ fila: f._fila, msg: LC.traducir(e).message }); if (e.pista === 'PLAN') break; }
+            } catch (e) { if (e.pista === 'COLA') { creados++; continue; } errores.push({ fila: f._fila, msg: LC.traducir(e).message }); if (e.pista === 'PLAN') break; }
           }
           local.set('lc-autoriza', true);
-          await cargarClientes();
+          await cargarClientes().catch(() => {});
           return { creados, actualizados: 0, errores };
         },
         listo: (r) => { if (!(r.errores || []).length) { router(); toast('✅ ' + r.creados + ' creados'); } } });
@@ -505,21 +540,21 @@
           if (!f.autoriza.checked) throw enCampo(f.autoriza, 'Marca que el cliente te autorizó');
           local.set('lc-autoriza', true);
           const params = { p_nombre: nombre, p_apodo: f.apodo.value, p_telefono: tel, p_rut: rut, p_nota: f.nota.value, p_limite: lim, p_pin: f.pin.value || null, p_saldo_inicial: saldo, p_forzar: false, p_autorizado: true };
-          let r = await conCarga(() => rpc('crear_cliente', params));
+          let r = await conCarga(() => escribir('crear_cliente', params));
           if (r.duplicado) {
             const otra = await confirmar('¿Es otra persona?', 'Ya tienes a ' + r.duplicado.nombre + (r.duplicado.telefono ? ' (' + r.duplicado.telefono + ')' : '') + '. ¿Quieres crear otro cliente igual? Te sugerimos agregarle un apodo.', 'Sí, es otra persona');
             if (!otra) return false;
-            r = await conCarga(() => rpc('crear_cliente', { ...params, p_forzar: true }));
+            r = await conCarga(() => escribir('crear_cliente', { ...params, p_forzar: true }));
           }
           await cargarClientes();
           toast('Cliente creado ✓' + (r.sin_pin ? ' · Define su PIN antes de enviarle el link' : ''));
           location.hash = 'cliente/' + r.id;
         } else {
-          await conCarga(() => rpc('editar_cliente', { p_id: c.id, p_nombre: nombre, p_apodo: f.apodo.value, p_telefono: tel, p_rut: rut, p_nota: f.nota.value, p_limite: lim }));
+          await conCarga(() => escribir('editar_cliente', { p_id: c.id, p_nombre: nombre, p_apodo: f.apodo.value, p_telefono: tel, p_rut: rut, p_nota: f.nota.value, p_limite: lim }));
           await cargarClientes(); toast('Guardado ✓'); router(true);
         }
         return true;
-      } catch (e) { if (e.pista === 'PLAN') { error(e); return true; } mostrarError(e); return false; }
+      } catch (e) { if (e.pista === 'PLAN' || e.pista === 'COLA') { error(e); return true; } mostrarError(e); return false; }
     } }]);
     return ok;
   }
@@ -542,13 +577,13 @@
       await conCarga(async () => {
         for (const [n, t, s] of datos) {
           try {
-            const r = await rpc('crear_cliente', { p_nombre: n, p_apodo: null, p_telefono: V.telefono(t), p_rut: null, p_nota: null, p_limite: null, p_pin: null, p_saldo_inicial: s ? Math.round(Number(s)) : 0, p_forzar: false, p_autorizado: true });
+            const r = await escribir('crear_cliente', { p_nombre: n, p_apodo: null, p_telefono: V.telefono(t), p_rut: null, p_nota: null, p_limite: null, p_pin: null, p_saldo_inicial: s ? Math.round(Number(s)) : 0, p_forzar: false, p_autorizado: true });
             if (r.duplicado) malos.push(n + ': ya existe'); else ok++;
-          } catch (e) { malos.push(n + ': ' + LC.traducir(e).message); if (e.pista === 'PLAN') break; }
+          } catch (e) { if (e.pista === 'COLA') { ok++; continue; } malos.push(n + ': ' + LC.traducir(e).message); if (e.pista === 'PLAN') break; }
         }
       });
       local.set('lc-autoriza', true);
-      await cargarClientes();
+      await cargarClientes().catch(() => {});
       toast(ok + ' clientes guardados ✓');
       if (malos.length) { res.textContent = 'No se guardaron: ' + malos.join(' · '); return false; }
       router(); return true;
@@ -666,7 +701,7 @@
       const mot = await pedirTexto(m.venta ? 'Anular venta en cuotas' : 'Anular movimiento', 'Motivo', { min: 5, max: 100, placeholder: 'Ej: me equivoqué de cliente', boton: 'Anular', clase: 'rojo' });
       if (!mot) return;
       try {
-        await conCarga(() => m.venta ? rpc('anular_venta_cuotas', { p_venta: m.venta, p_motivo: mot }) : rpc('anular_movimiento', { p_id: m.id, p_motivo: mot }));
+        await conCarga(() => m.venta ? escribir('anular_venta_cuotas', { p_venta: m.venta, p_motivo: mot }) : escribir('anular_movimiento', { p_id: m.id, p_motivo: mot }));
         await cargarClientes(); toast('Anulado ✓'); router(true);
       } catch (e) { error(e); }
     } else if (r === 'reclamo') {
@@ -675,7 +710,7 @@
       const ok = await dialogo('Responder reclamo', el('div', null, el('p', { class: 'sutil' }, 'Reclamo: ' + (m.reclamo_motivo || '')), el('div', { class: 'campo' }, mantener), el('div', { class: 'campo' }, txt)),
         [{ texto: 'Cancelar', valor: null }, { texto: 'Responder', clase: 'primario', valor: true }]);
       if (!ok) return;
-      try { await conCarga(() => rpc('responder_reclamo', { p_mov: m.id, p_mantener: mantener.value === '1', p_comentario: txt.value })); await cargarClientes(); await refrescarEstado(); toast('Respuesta enviada ✓'); router(true); } catch (e) { error(e); }
+      try { await conCarga(() => escribir('responder_reclamo', { p_mov: m.id, p_mantener: mantener.value === '1', p_comentario: txt.value })); await cargarClientes(); await refrescarEstado(); toast('Respuesta enviada ✓'); router(true); } catch (e) { error(e); }
     }
   }
 
@@ -703,7 +738,7 @@
         v.estado !== 'anulada' && (esDueno() || v.creado_por === S.uid) ? el('button', { class: 'btn peligro chico mt', type: 'button', onclick: async () => {
           const mot = await pedirTexto('Anular venta en cuotas', 'Motivo', { min: 5, max: 100, boton: 'Anular', clase: 'rojo', ayuda: 'Si ya hubo abonos, quedan a favor del cliente o pagan otras deudas.' });
           if (!mot) return;
-          try { await conCarga(() => rpc('anular_venta_cuotas', { p_venta: v.id, p_motivo: mot })); await cargarClientes(); toast('Venta anulada'); router(true); } catch (er) { error(er); }
+          try { await conCarga(() => escribir('anular_venta_cuotas', { p_venta: v.id, p_motivo: mot })); await cargarClientes(); toast('Venta anulada'); router(true); } catch (er) { error(er); }
         } }, 'Anular venta') : null));
     }
   }
@@ -716,9 +751,11 @@
     if (e) throw LC.traducir(e);
     return ruta;
   }
+  // G199 🟡 El servidor calcula cuánto falta (deuda más antigua primero): sin red no se puede saber → se anota como Abono (se sube solo).
+  function sinRedPago() { toast('📴 Sin internet no se puede calcular lo que falta. Anótalo como Abono en ➕ Anotar: se sube solo.', { error: true, ms: 6500 }); }
   async function pagarFiado(m, c) {
     let pre;
-    try { pre = await conCarga(() => rpc('pagar_fiado', { p_id: uuid(), p_mov: m.id, p_monto: null, p_medio: 'efectivo', p_foto: null, p_confirmar: false })); } catch (e) { return error(e); }
+    try { if (!navigator.onLine) return sinRedPago(); pre = await conCarga(() => rpc('pagar_fiado', { p_id: uuid(), p_mov: m.id, p_monto: null, p_medio: 'efectivo', p_foto: null, p_confirmar: false })); } catch (e) { return error(e); }
     let todo = true, medio = 'transferencia';
     const monto = el('input', { type: 'number', inputmode: 'numeric', min: 1, max: pre.total, placeholder: 'Ej: 2000' });
     const foto = el('input', { type: 'file', accept: 'image/*' });
@@ -747,9 +784,9 @@
       if (!todo && (!v || v < 1 || v > pre.total)) { err.textContent = 'Escribe un monto entre $1 y ' + pesos(pre.total); monto.classList.add('malo'); return false; }
       try {
         const ruta = foto.files[0] ? await conCarga(() => subirFotoPago(foto.files[0])) : null;
-        res = await conCarga(() => rpc('pagar_fiado', { p_id: uuid(), p_mov: m.id, p_monto: v, p_medio: medio, p_foto: ruta, p_confirmar: true }));
+        res = await conCarga(() => escribir('pagar_fiado', { p_id: uuid(), p_mov: m.id, p_monto: v, p_medio: medio, p_foto: ruta, p_confirmar: true }));
         return true;
-      } catch (e) { err.textContent = LC.traducir(e).message; return false; }
+      } catch (e) { if (e.pista === 'COLA') { error(e); return true; } err.textContent = LC.traducir(e).message; return false; }
     } }]);
     if (!res) return;
     await cargarClientes();
@@ -776,7 +813,7 @@
   // El cliente pagó la cuota que toca: el servidor calcula cuánto falta para dejarla pagada y anota el abono.
   async function marcarPagada(c, v, q) {
     let pre;
-    try { pre = await conCarga(() => rpc('pagar_cuota', { p_id: uuid(), p_venta: v.id, p_numero: q.numero, p_medio: 'efectivo', p_confirmar: false })); } catch (e) { return error(e); }
+    try { if (!navigator.onLine) return sinRedPago(); pre = await conCarga(() => rpc('pagar_cuota', { p_id: uuid(), p_venta: v.id, p_numero: q.numero, p_medio: 'efectivo', p_confirmar: false })); } catch (e) { return error(e); }
     let medio = 'transferencia';
     const chips = el('div', { class: 'chips' });
     const pintarM = () => { vaciar(chips).append(...[['transferencia', '🏦 Transferencia'], ['efectivo', '💵 Efectivo'], ['otro', '💳 Link de pago']].map(([k, t]) =>
@@ -791,7 +828,7 @@
     [{ texto: 'Cancelar', valor: null }, { texto: 'Confirmar pago', clase: 'primario', valor: true }]);
     if (!ok) return;
     try {
-      const r = await conCarga(() => rpc('pagar_cuota', { p_id: uuid(), p_venta: v.id, p_numero: q.numero, p_medio: medio, p_confirmar: true }));
+      const r = await conCarga(() => escribir('pagar_cuota', { p_id: uuid(), p_venta: v.id, p_numero: q.numero, p_medio: medio, p_confirmar: true }));
       await cargarClientes();
       const c2 = cliente(c.id) || c;
       const mov = { tipo: 'abono', signo: -1, monto: r.monto, fecha: new Date().toISOString(), medio: medio === 'otro' ? 'link de pago' : medio, descripcion: 'Cuota ' + q.numero + ' de ' + v.n + ' · ' + v.descripcion };
@@ -833,22 +870,23 @@
     };
     [total, pie, n, frec, primera].forEach((x) => x.addEventListener('input', ver));
     const campo = (t, i) => el('div', { class: 'campo' }, el('label', null, t), i);
-    const id = uuid();
+    const id = uuid(); let enCola = false;
     const r = await dialogo('Venta en cuotas · ' + c.nombre, el('div', null, campo('¿Qué vendiste?', desc), el('div', { class: 'grid2' }, campo('Total', total), campo('Pie (opcional)', pie)),
       el('div', { class: 'grid2' }, campo('Cuotas', n), campo('Frecuencia', frec)), campo('Primera cuota', primera), el('label', null, 'Calendario'), prev, err),
     [{ texto: 'Cancelar', valor: null }, { texto: 'Crear', clase: 'primario', valor: true, antes: async () => {
       const params = { p_id: id, p_cliente: c.id, p_descripcion: desc.value, p_total: Math.round(Number(total.value)), p_pie: Math.round(Number(pie.value || 0)), p_n: Number(n.value), p_frecuencia: frec.value, p_primera: primera.value, p_forzar_limite: false };
       try {
-        let res = await conCarga(() => rpc('crear_venta_cuotas', params));
+        let res = await conCarga(() => escribir('crear_venta_cuotas', params));
         if (res.limite) {
           if (!esDueno()) { err.textContent = 'Supera el límite de fiado de este cliente.'; return false; }
           if (!await confirmar('Supera el límite', 'Con esta venta el cliente pasa su límite de ' + pesos(res.limite) + '. ¿Crear igual?', 'Crear igual')) return false;
-          res = await conCarga(() => rpc('crear_venta_cuotas', { ...params, p_forzar_limite: true }));
+          res = await conCarga(() => escribir('crear_venta_cuotas', { ...params, p_forzar_limite: true }));
         }
         return true;
-      } catch (e) { if (e.pista === 'PLAN') { error(e); return true; } err.textContent = e.message; return false; }
+      } catch (e) { if (e.pista === 'COLA') { enCola = true; return true; } if (e.pista === 'PLAN') { error(e); return true; } err.textContent = e.message; return false; }
     } }]);
     if (!r) return;
+    if (enCola) { error(new LC.ErrorApp('Guardado sin internet ⏳ Se subirá solo.', 'COLA')); return; }
     await cargarClientes(); toast('Venta en cuotas creada ✓');
     if (c.telefono && await confirmar('¿Enviar el detalle?', '¿Quieres mandarle el calendario de cuotas por WhatsApp?', 'Enviar')) {
       const cal = calendario(Math.round(Number(total.value)), Math.round(Number(pie.value || 0)), Number(n.value), frec.value, primera.value).map((q) => '• Cuota ' + q.n + ': ' + pesos(q.monto) + ' el ' + fechaCorta(q.vence)).join('\n');
@@ -874,7 +912,7 @@
         conPro(acc('💳 Link de pago propio de este cliente', async () => {
           const v = await pedirTexto('Link de pago de ' + c.nombre, 'Link (Mercado Pago u otro)', { valor: c.link_pago || '', max: 300, placeholder: 'https://mpago.la/…', ayuda: 'Vacío = usa el link general de tus Ajustes. Útil si cada cliente paga un monto distinto.' });
           if (v == null) return;
-          try { await conCarga(() => rpc('guardar_link_pago_cliente', { p_id: c.id, p_link: v })); await cargarClientes(); toast(v ? 'Link de pago guardado ✓' : 'Usará el link general ✓'); router(true); } catch (e) { error(e); }
+          try { await conCarga(() => escribir('guardar_link_pago_cliente', { p_id: c.id, p_link: v })); await cargarClientes(); toast(v ? 'Link de pago guardado ✓' : 'Usará el link general ✓'); router(true); } catch (e) { error(e); }
         }), 'El link de pago propio por cliente es Pro. El link general de tus Ajustes es gratis.'),
         c.fuera_de_plan ? acc('🔓 Incluir en el plan (si hay cupo)', () => est('incluir', 'Cliente incluido ✓')) : null,
         c.estado === 'activo' && !c.fuera_de_plan ? (c.bloqueado ? acc('✅ Permitir fiar de nuevo', () => est('desbloquear', 'Listo ✓')) : acc('🚫 Solo cobro (no fiarle más)', () => est('bloquear', 'Ahora es solo cobro'))) : null,
@@ -883,7 +921,7 @@
         esDueno() ? acc('🗑️ Borrar cliente', async () => {
           const conf = await pedirTexto('Borrar cliente', 'Escribe "' + c.nombre + '" para confirmar', { boton: 'Borrar', clase: 'rojo', ayuda: 'Solo con saldo $0. Se borran sus datos personales; los movimientos quedan anónimos para que tus totales cuadren.' });
           if (!conf) return;
-          try { await conCarga(() => rpc('borrar_cliente', { p_id: c.id, p_confirmacion: conf })); await cargarClientes(); toast('Cliente borrado'); location.hash = 'clientes'; } catch (e) { error(e); }
+          try { await conCarga(() => escribir('borrar_cliente', { p_id: c.id, p_confirmacion: conf })); await cargarClientes(); toast('Cliente borrado'); location.hash = 'clientes'; } catch (e) { error(e); }
         }, 'rojo') : null),
       el('h3', null, 'Recordatorios enviados'),
       el('div', { class: 'lista' }, (recs || []).length ? recs.map((r) => el('div', { class: 'item', style: 'cursor:default' }, el('span', { class: 'crece' }, (r.canal === 'push' ? '🔔 Aviso' : '💬 WhatsApp') + ' · ' + r.tono), el('span', { class: 'sutil' }, fechaHora(r.at))))
@@ -1112,30 +1150,30 @@
     if (!navigator.onLine) return encolar(mov, c);
     const params = { p_id: mov.id, p_cliente: c.id, p_tipo: mov.tipo, p_monto: monto, p_descripcion: mov.descripcion, p_medio: mov.medio, p_fecha: mov.fecha, p_vence: mov.vence, p_signo: null, p_forzar_limite: false, p_confirmar_dup: false };
     try {
-      let r = await conCarga(() => rpc('registrar_movimiento', params));
+      let r = await conCarga(() => escribir('registrar_movimiento', params));
       if (r.duplicado) {
         if (!await confirmar('¿Anotar de nuevo?', 'Hace menos de un minuto anotaste ' + pesos(monto) + ' a ' + c.nombre + '. ¿Es otro movimiento?', 'Sí, anotar')) return;
-        r = await conCarga(() => rpc('registrar_movimiento', { ...params, p_confirmar_dup: true }));
+        r = await conCarga(() => escribir('registrar_movimiento', { ...params, p_confirmar_dup: true }));
       }
       if (r.limite) {
         if (!await confirmar('Supera el límite de fiado', c.nombre + ' debe ' + pesos(r.saldo) + ' y su límite es ' + pesos(r.limite) + '. ¿Anotar igual?', 'Anotar igual', 'rojo')) return;
-        r = await conCarga(() => rpc('registrar_movimiento', { ...params, p_forzar_limite: true, p_confirmar_dup: true }));
+        r = await conCarga(() => escribir('registrar_movimiento', { ...params, p_forzar_limite: true, p_confirmar_dup: true }));
       }
       if (!r.ok) return;
       if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
       await cargarClientes().catch(() => {});
       location.hash = 'cliente/' + c.id;
       toast((mov.tipo === 'cargo' ? 'Fiado ' : 'Abono ') + pesos(monto) + ' ✓ · Saldo ' + pesos(r.saldo), { accion: { texto: 'Deshacer', fn: async () => {
-        try { await rpc('anular_movimiento', { p_id: mov.id, p_motivo: 'Deshecho al instante' }); await cargarClientes(); toast('Deshecho'); router(true); } catch (e) { error(e); }
+        try { await escribir('anular_movimiento', { p_id: mov.id, p_motivo: 'Deshecho al instante' }); await cargarClientes(); toast('Deshecho'); router(true); } catch (e) { error(e); }
       } } });
       refrescarEstado().catch(() => {});
     } catch (e) {
-      if (e.pista === 'RED') return encolar(mov, c);
+      if (e.pista === 'COLA') return encolar(mov, c, true);
       error(e);
     }
   }
-  function encolar(mov, c) {
-    guardarCola([...cola(), mov]);
+  async function encolar(mov, c, yaEnCola) {
+    if (!yaEnCola) { try { await encolarMovs([mov]); } catch (e) { return error(e); } }
     const i = S.clientes.findIndex((x) => x.id === c.id);
     if (i >= 0) { S.clientes[i] = { ...c, saldo: c.saldo + (mov.tipo === 'cargo' ? mov.monto : -mov.monto) }; local.set('lc-clientes-' + S.uid, S.clientes); }
     toast('Guardado sin internet ⏳ Se subirá solo.');
@@ -1423,10 +1461,10 @@
         el('p', { class: 'sutil' }, 'Con costo ves tu ganancia; con stock se descuenta solo al vender desde Caja.')),
         [{ texto: 'Cancelar', valor: null }, { texto: 'Guardar', clase: 'primario', valor: true }]);
       if (!ok) return;
-      try { await conCarga(() => rpc('guardar_producto', { p_id: p ? p.id : null, p_nombre: nom.value, p_precio: V.monto(pre.value),
+      try { await conCarga(() => escribir('guardar_producto', { p_id: p ? p.id : null, p_nombre: nom.value, p_precio: V.monto(pre.value),
         p_costo: cos.value === '' ? null : Math.round(Number(cos.value)), p_stock: sto.value === '' ? null : Math.round(Number(sto.value)) })); vProductos(); } catch (e) { error(e); }
     };
-    const mover = async (i, d) => { const ids = S.productos.map((p) => p.id); const j = i + d; if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; try { await rpc('ordenar_productos', { p_ids: ids }); vProductos(); } catch (e) { error(e); } };
+    const mover = async (i, d) => { const ids = S.productos.map((p) => p.id); const j = i + d; if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; try { await escribir('ordenar_productos', { p_ids: ids }); vProductos(); } catch (e) { error(e); } };
     pintar(el('div', { class: 'fila entre mb' }, el('h2', { style: 'margin:0' }, 'Productos frecuentes'), el('span', { class: 'tag' }, S.productos.length + ' de ' + lim)),
       el('p', { class: 'sutil' }, 'Aparecen como botones al anotar un fiado, una venta o un gasto: tocas "Pan $1.500" y listo.'),
       el('div', { class: 'lista', id: 'prodL' }, S.productos.length ? S.productos.map((p, i) => el('div', { class: 'item', style: 'cursor:default', 'data-pr': p.id, 'data-cfx-nombre': p.nombre, 'data-cfx-precio': p.precio,
@@ -1435,7 +1473,7 @@
           p.stock != null ? el('div', { class: 'sub' + (p.stock <= 0 ? ' rojo' : '') }, 'Stock: ' + p.stock) : null),
         el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Subir', onclick: () => mover(i, -1) }, '↑'),
         el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Editar', onclick: () => editar(p) }, '✏️'),
-        el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Borrar', onclick: async () => { if (await confirmar('Borrar producto', '¿Borrar ' + p.nombre + '?', 'Borrar', 'rojo')) { await rpc('borrar_producto', { p_id: p.id }).catch(error); vProductos(); } } }, '🗑️')))
+        el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Borrar', onclick: async () => { if (await confirmar('Borrar producto', '¿Borrar ' + p.nombre + '?', 'Borrar', 'rojo')) { await escribir('borrar_producto', { p_id: p.id }).catch(error); vProductos(); } } }, '🗑️')))
         : el('div', { class: 'vacio' }, 'Sin productos todavía.')),
       el('button', { class: 'btn primario ancho', type: 'button', onclick: () => editar(null) }, '＋ Agregar producto'));
     const lp = document.getElementById('prodL');
@@ -1513,9 +1551,9 @@
             plantilla_propia: f.plantilla.value || null, links_pago: slots.valor() };
           if (datos.banco.email && !V.email(datos.banco.email)) throw new Error('Correo de transferencia inválido');
           if (prem() && datos.plantilla_propia && V.prohibida(datos.plantilla_propia)) throw new Error('El mensaje no puede contener "' + V.prohibida(datos.plantilla_propia) + '"');
-          await conCarga(() => rpc('guardar_negocio', { p: datos }));
+          await conCarga(() => escribir('guardar_negocio', { p: datos }));
           await refrescarEstado(); toast('Guardado ✓');
-        } catch (e) { err.textContent = LC.traducir(e).message; }
+        } catch (e) { if (e.pista === 'COLA') return error(e); err.textContent = LC.traducir(e).message; }
       } }, 'Guardar'),
       el('div', { class: 'tarjeta mt' }, el('h2', null, 'Tus datos'), el('p', { class: 'sutil' }, 'Descarga todo lo que tienes en la libreta (es tu derecho, en cualquier plan).'),
         el('button', { class: 'btn ancho', type: 'button', onclick: () => exportar('csv') }, '📄 Exportar todo (CSV)')));
@@ -1613,12 +1651,12 @@
   // ================= AVISOS =================
   async function vAvisos() {
     const { data } = await sb.from('notificaciones').select('*').order('creado', { ascending: false }).limit(60);
-    rpc('marcar_leidas').then(() => refrescarEstado()).catch(() => {});
+    escribir('marcar_leidas').then(() => refrescarEstado()).catch(() => {});
     const quitar = async (ev, id) => {
       ev.preventDefault(); ev.stopPropagation();
       if (id == null && !await confirmar('Borrar avisos', '¿Borrar todos tus avisos?', 'Borrar', 'rojo')) return;
       if (id == null && window.CFX_ANIM) await window.CFX_ANIM.salirTodos();
-      try { await rpc('borrar_avisos', { p_id: id }); vAvisos(); } catch (e) { error(e); }
+      try { await escribir('borrar_avisos', { p_id: id }); vAvisos(); } catch (e) { error(e); }
     };
     pintar(el('div', { class: 'fila mb' }, el('h2', { style: 'margin:0', class: 'crece' }, 'Avisos'), (data || []).length ? el('button', { class: 'btn chico', type: 'button', onclick: (e) => quitar(e, null) }, 'Borrar todos') : null),
       el('div', { class: 'lista' }, (data || []).length ? data.map((n) => el('a', { class: 'item', href: (n.url || '').replace(/^app\//, '') || '#inicio',
@@ -1631,16 +1669,26 @@
 
   // ================= PENDIENTES (cola) =================
   function vPendientes() {
-    const c = cola();
-    pintar(el('h2', null, 'Por subir'), el('p', { class: 'sutil' }, 'Movimientos anotados sin internet. Se suben solos al volver la conexión.'),
-      el('div', { class: 'lista' }, c.length ? c.map((m) => el('div', { class: 'item', style: 'cursor:default' }, el('div', { class: 'crece' },
-        el('div', { class: 'nom' }, m.k === 'caja' ? (m.tipo === 'ingreso' ? 'Ingreso · ' : 'Gasto · ') + m.categoria : (cliente(m.cliente) || {}).nombre || 'Cliente', ' · ', (m.tipo === 'cargo' || m.tipo === 'ingreso' ? '+' : '−') + pesos(m.monto)),
-        el('div', { class: 'sub ' + (m.error ? 'rojo' : '') }, m.error || fechaHora(m.fecha))),
-        m.limite && esDueno() ? el('button', { class: 'btn chico', type: 'button', onclick: () => { guardarCola(cola().map((x) => x.id === m.id ? { ...x, error: null, limite: false, forzar: true } : x)); sincronizar(); vPendientes(); } }, 'Anotar igual') : null,
-        m.error && !m.limite ? el('button', { class: 'btn chico', type: 'button', onclick: () => { guardarCola(cola().map((x) => x.id === m.id ? { ...x, error: null } : x)); sincronizar(); vPendientes(); } }, 'Reintentar') : null,
-        el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Descartar', onclick: async () => { if (await confirmar('Descartar', '¿Descartar este movimiento? No se anotará.', 'Descartar', 'rojo')) { guardarCola(cola().filter((x) => x.id !== m.id)); vPendientes(); } } }, '🗑️')))
-        : el('div', { class: 'vacio' }, '✓ Todo está subido.')),
-      c.length ? el('button', { class: 'btn primario ancho', type: 'button', onclick: sincronizar }, 'Subir ahora') : null);
+    // G199: lista de la bandeja del núcleo (CFX_COLA) de esta cuenta: movimientos con detalle y el resto con su nombre.
+    const C = COLA(), ops = S.ops.slice().sort((a, b) => a.creado - b.creado), off = !navigator.onLine;
+    const fila = (o) => {
+      const m = esMov(o) ? aMov(o) : null, err = o.estado === 'error';
+      const tit = m ? (m.k === 'caja' ? (m.tipo === 'ingreso' ? 'Ingreso · ' : 'Gasto · ') + (m.categoria || '') : (cliente(m.cliente) || {}).nombre || 'Cliente') + ' · ' + (m.tipo === 'cargo' || m.tipo === 'ingreso' ? '+' : '−') + pesos(m.monto)
+        : (o.etiqueta || o.rpc.replace(/_/g, ' '));
+      const otraVez = async () => {  // "Anotar igual": nueva operación sin el freno (límite / repetido); la rechazada se quita.
+        const a = Object.assign({}, o.args, { p_confirmar_dup: true }, o.resultado && o.resultado.limite ? { p_forzar_limite: true } : {});
+        await C.descartar(o.op_id, true); await C.poner(o.rpc, a, { etiqueta: o.etiqueta });
+      };
+      return el('div', { class: 'item', style: 'cursor:default' }, el('div', { class: 'crece' },
+        el('div', { class: 'nom' }, (err ? '⚠️ ' : '⏳ ') + tit),
+        el('div', { class: 'sub ' + (err ? 'rojo' : '') }, err ? o.motivo : (m && m.fecha ? fechaHora(m.fecha) : C.hace(o.creado)))),
+        err && m && o.resultado && esDueno() ? el('button', { class: 'btn chico', type: 'button', onclick: otraVez }, 'Anotar igual') : null,
+        err && !(m && o.resultado) ? el('button', { class: 'btn chico', type: 'button', onclick: () => C.reintentar(o.op_id) }, 'Reintentar') : null,
+        el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Descartar', onclick: () => C.descartar(o.op_id) }, '🗑️'));
+    };
+    pintar(el('h2', null, 'Por subir'), el('p', { class: 'sutil' }, (off ? '📴 Sin internet. ' : '') + 'Lo anotado sin internet queda guardado en este teléfono y se sube solo al volver la conexión.'),
+      el('div', { class: 'lista' }, ops.length ? ops.map(fila) : el('div', { class: 'vacio' }, '✓ Todo está subido.')),
+      ops.some((o) => o.estado === 'pendiente') && !off ? el('button', { class: 'btn primario ancho', type: 'button', onclick: sincronizar }, 'Subir ahora') : null);
   }
 
   // ================= MI CUENTA =================
@@ -1678,7 +1726,8 @@
         el('button', { class: 'item', type: 'button', onclick: salir }, el('span', { class: 'crece' }, '🚪 Cerrar sesión'))));
   }
   async function salir() {
-    if (cola().length && !await confirmar('Hay movimientos sin subir', 'Si cierras sesión ahora se perderán ' + cola().length + ' movimientos. Conéctate a internet para subirlos primero.', 'Cerrar igual', 'rojo')) return;
+    const nPend = S.ops.length;
+    if (nPend && !await confirmar('Hay cosas sin subir', nPend + (nPend === 1 ? ' cosa anotada' : ' cosas anotadas') + ' sin internet quedan guardadas en este teléfono y se subirán cuando vuelvas a ingresar con esta cuenta. Mejor conéctate a internet antes de cerrar.', 'Cerrar igual', 'rojo')) return;
     const s = await LC.pushActual().catch(() => null);
     if (s) await rpc('borrar_push', { p_endpoint: s.endpoint }).catch(() => {});
     ['lc-cola-', 'lc-clientes-', 'lc-estado-', 'lc-tablero-', 'lc-bloqueo-'].forEach((k) => local.del(k + S.uid));
@@ -1721,7 +1770,8 @@
   const CAT_INGRESO = ['Ventas', 'Servicios', 'Propinas', 'Otros ingresos'];
   const MEDIOS = [['efectivo', '💵 Efectivo'], ['transferencia', '🏦 Transferencia'], ['tarjeta', '💳 Tarjeta'], ['otro', 'Otro']];
   async function categoriasDe(tipo) {
-    const { data } = await sb.from('categorias').select('id,nombre').eq('tipo', tipo).order('nombre');
+    const leer = () => sb.from('categorias').select('id,nombre').eq('tipo', tipo).order('nombre');  // G199: sin red, las últimas guardadas
+    const data = COLA() ? (await COLA().leer('bill-cat-' + tipo + '-' + S.uid, leer).catch(() => ({}))).datos : (await leer()).data;
     return [...(tipo === 'gasto' ? CAT_GASTO : CAT_INGRESO).map((n) => ({ nombre: n })), ...(data || []).map((c) => ({ ...c, propia: true }))];
   }
   const mesISO = (d) => d.slice(0, 7) + '-01';
@@ -1915,7 +1965,7 @@
         el('div', { class: 'campo' }, el('label', null, 'Presupuesto de gastos'), pres, el('div', { class: 'ayuda' }, 'Hasta cuánto quieres gastar. Te avisamos al llegar al 80%.'))),
         [{ texto: 'Cancelar', valor: null }, { texto: 'Guardar', clase: 'primario', valor: true }]);
       if (!ok) return;
-      try { await conCarga(() => rpc('guardar_metas', { p_meta: Math.round(Number(meta.value || 0)), p_presupuesto: Math.round(Number(pres.value || 0)) })); toast('Metas guardadas ✓'); router(true); } catch (e) { error(e); }
+      try { await conCarga(() => escribir('guardar_metas', { p_meta: Math.round(Number(meta.value || 0)), p_presupuesto: Math.round(Number(pres.value || 0)) })); toast('Metas guardadas ✓'); router(true); } catch (e) { error(e); }
     };
     const vendido = rc.ingresos + rc.cobros;
     const fila = (t, actual, total, invertir) => {
@@ -1943,7 +1993,7 @@
     if (r !== 'anular') return;
     const mot = await pedirTexto('Anular', 'Motivo', { min: 5, max: 100, placeholder: 'Ej: me equivoqué de monto', boton: 'Anular', clase: 'rojo' });
     if (!mot) return;
-    try { await conCarga(() => rpc('anular_caja', { p_id: k.id, p_motivo: mot })); toast('Anulado ✓'); router(true); } catch (e) { error(e); }
+    try { await conCarga(() => escribir('anular_caja', { p_id: k.id, p_motivo: mot })); toast('Anulado ✓'); router(true); } catch (e) { error(e); }
   }
 
   // G156: desde Anotar (o = { tipo, alCambiar }) la categoría nueva aparece y queda elegida al instante, sin recargar.
@@ -1956,12 +2006,12 @@
     const r = await dialogo('Tus categorías', el('div', null,
       el('p', { class: 'sutil' }, 'Además de las categorías de siempre, puedes crear las tuyas (' + (S.st.limites.categorias ? 'hasta ' + S.st.limites.categorias : 'sin límite') + ').'),
       el('div', { class: 'lista' }, (data || []).length ? data.map((c) => el('div', { class: 'item', style: 'cursor:default' }, el('span', { class: 'crece' }, (c.tipo === 'gasto' ? '🔴 ' : '🟢 ') + c.nombre),
-        el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Borrar', onclick: async () => { await rpc('borrar_categoria', { p_id: c.id }).catch(error); document.querySelector('.velo').remove(); if (o.alCambiar) await o.alCambiar(); gestionarCategorias(o); } }, '🗑️')))
+        el('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Borrar', onclick: async () => { await escribir('borrar_categoria', { p_id: c.id }).catch(error); document.querySelector('.velo').remove(); if (o.alCambiar) await o.alCambiar(); gestionarCategorias(o); } }, '🗑️')))
         : el('div', { class: 'vacio' }, 'Aún no creas categorías propias.')),
       el('h3', null, 'Nueva'), el('div', { class: 'grid2' }, tipo, nom)),
     [{ texto: 'Cerrar', valor: null }, { texto: 'Agregar', clase: 'primario', valor: true }]);
     if (!r) return;
-    try { await conCarga(() => rpc('guardar_categoria', { p_tipo: tipo.value, p_nombre: nom.value })); toast('Categoría creada ✓'); if (o.alCambiar) await o.alCambiar(tipo.value === o.tipo ? btrimNom(nom.value) : null); else gestionarCategorias(); } catch (e) { error(e); }
+    try { await conCarga(() => escribir('guardar_categoria', { p_tipo: tipo.value, p_nombre: nom.value })); toast('Categoría creada ✓'); if (o.alCambiar) await o.alCambiar(tipo.value === o.tipo ? btrimNom(nom.value) : null); else gestionarCategorias(); } catch (e) { error(e); }
   }
 
   const btrimNom = (v) => String(v || '').trim().replace(/\s+/g, ' ');
@@ -1995,20 +2045,20 @@
             descripcion: (det ? det + ' · ' : '') + (it.cant > 1 ? it.cant + ' × ' : '') + it.nombre };
         });
         if (!movs.length) throw new Error('Escribe un monto');
-        if (!navigator.onLine) { guardarCola([...cola(), ...movs]); return { movs, cola: true }; }
+        if (!navigator.onLine) { await encolarMovs(movs); return { movs, cola: true }; }
         const hechos = [];
         for (const m of movs) {
           const p = { p_id: m.id, p_tipo: 'ingreso', p_monto: m.monto, p_categoria: m.categoria, p_descripcion: m.descripcion, p_medio: m.medio, p_fecha: m.fecha, p_confirmar_dup: hechos.length > 0 };
           if (m.producto) { p.p_producto = m.producto; p.p_cantidad = m.cantidad; }
           try {
-            let r = await conCarga(() => rpc('registrar_caja', p));
+            let r = await conCarga(() => escribir('registrar_caja', p));
             if (r.duplicado) {
               if (!await confirmar('¿Anotar de nuevo?', 'Hace menos de un minuto anotaste lo mismo. ¿Es otra venta?', 'Sí, anotar')) return false;
-              r = await conCarga(() => rpc('registrar_caja', { ...p, p_confirmar_dup: true }));
+              r = await conCarga(() => escribir('registrar_caja', { ...p, p_confirmar_dup: true }));
             }
             hechos.push(m.id);
           } catch (e) {
-            if (e.pista === 'RED') { guardarCola([...cola(), ...movs.slice(hechos.length)]); return { movs, cola: true }; }
+            if (e.pista === 'COLA') { await encolarMovs(movs.slice(hechos.length + 1)); return { movs, cola: true }; }
             if (hechos.length) throw new Error((e.message || e) + ' · Se guardaron ' + hechos.length + ' de ' + movs.length + ': revisa la Caja.');
             throw e;
           }
@@ -2022,7 +2072,7 @@
         location.hash = vuelta;
         if (r.cola) { toast('Guardado sin internet ⏳ Se subirá solo.'); return; }
         toast('Venta ' + pesos(v.total) + ' ✓' + (v.vuelto ? ' · vuelto ' + pesos(v.vuelto) : ''), { accion: { texto: 'Deshacer', fn: async () => {
-          try { for (const id of r.ids) await rpc('anular_caja', { p_id: id, p_motivo: 'Deshecho al instante' }); toast('Deshecho'); router(true); } catch (e) { error(e); }
+          try { for (const id of r.ids) await escribir('anular_caja', { p_id: id, p_motivo: 'Deshecho al instante' }); toast('Deshecho'); router(true); } catch (e) { error(e); }
         } } });
       } });
     return V;
@@ -2082,19 +2132,19 @@
       if (mov.producto) { p.p_producto = mov.producto; p.p_cantidad = mov.cantidad; }
       try {
         if (!navigator.onLine) throw new LC.ErrorApp('sin red', 'RED');
-        let r = await conCarga(() => rpc('registrar_caja', p));
+        let r = await conCarga(() => escribir('registrar_caja', p, etiquetaMov(mov)));
         if (r.duplicado) {
           if (!await confirmar('¿Anotar de nuevo?', 'Hace menos de un minuto anotaste lo mismo. ¿Es otro movimiento?', 'Sí, anotar')) return;
-          r = await conCarga(() => rpc('registrar_caja', { ...p, p_confirmar_dup: true }));
+          r = await conCarga(() => escribir('registrar_caja', { ...p, p_confirmar_dup: true }));
         }
         if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
         if (mov.producto) cargarProductos().catch(() => {});
         location.hash = vuelta;
         toast((tipo === 'ingreso' ? 'Ingreso ' : 'Gasto ') + pesos(m) + ' ✓', { accion: { texto: 'Deshacer', fn: async () => {
-          try { await rpc('anular_caja', { p_id: mov.id, p_motivo: 'Deshecho al instante' }); toast('Deshecho'); router(true); } catch (e) { error(e); }
+          try { await escribir('anular_caja', { p_id: mov.id, p_motivo: 'Deshecho al instante' }); toast('Deshecho'); router(true); } catch (e) { error(e); }
         } } });
       } catch (e) {
-        if (e.pista === 'RED') { guardarCola([...cola(), mov]); toast('Guardado sin internet ⏳ Se subirá solo.'); location.hash = vuelta; }
+        if (e.pista === 'RED' || e.pista === 'COLA') { if (e.pista === 'RED') await encolarMovs([mov]).catch(() => {}); toast('Guardado sin internet ⏳ Se subirá solo.'); location.hash = vuelta; }
         else error(e);
       } finally { guardar.disabled = false; }
     } }, 'Guardar');
@@ -2369,7 +2419,7 @@
         el('p', null, pesos(ult.monto) + ' en ' + ult.cuotas + (ult.cuotas === 1 ? ' pago' : ' cuotas')), cal(ult), ult.nota ? el('p', { class: 'sutil' }, ult.nota) : null),
         [{ texto: 'Cerrar', valor: null }, { texto: '🗑️ Anular', valor: 'anular' }, ult.estado === 'pendiente' ? { texto: '📲 Enviar link', clase: 'wsp', valor: 'link' } : { texto: '＋ Nuevo', clase: 'primario', valor: 'nuevo' }]);
       if (r === 'link') return compartirLink(c.id);
-      if (r === 'anular') { if (await window.CFX_DIALOGO.confirmar('¿Anular este acuerdo?', { si: 'Anular' })) { await conCarga(() => rpc('acuerdo_anular', { p_id: ult.id })).then(() => toast('Acuerdo anulado')).catch(error); } return; }
+      if (r === 'anular') { if (await window.CFX_DIALOGO.confirmar('¿Anular este acuerdo?', { si: 'Anular' })) { await conCarga(() => escribir('acuerdo_anular', { p_id: ult.id })).then(() => toast('Acuerdo anulado')).catch(error); } return; }
       if (r !== 'nuevo') return;
     }
     const m = el('input', { id: 'acMonto', type: 'number', inputmode: 'numeric', value: Math.max(c.saldo, 0), min: 1 });
@@ -2382,7 +2432,7 @@
       cmp('Monto total', m), cmp('Cuotas', n), cmp('Primera cuota', f), cmp('Frecuencia', cada), cmp('Nota', nota)), [{ texto: 'Cancelar', valor: null }, { texto: 'Crear acuerdo', clase: 'primario', valor: 1 }]);
     if (!ok) return;
     try {
-      await conCarga(() => rpc('acuerdo_crear', { p_cliente: c.id, p_monto: Math.round(+m.value), p_cuotas: Math.round(+n.value), p_primera: f.value, p_cada: cada.value, p_nota: nota.value.trim() }));
+      await conCarga(() => escribir('acuerdo_crear', { p_cliente: c.id, p_monto: Math.round(+m.value), p_cuotas: Math.round(+n.value), p_primera: f.value, p_cada: cada.value, p_nota: nota.value.trim() }));
       const v = await dialogo('✅ Acuerdo creado', el('p', null, 'Mándale su link para que lo acepte.'), [{ texto: 'Después', valor: null }, { texto: '📲 Enviar link', clase: 'wsp', valor: 1 }]);
       if (v) compartirLink(c.id);
     } catch (e) { error(e); }
@@ -2447,8 +2497,8 @@
       [{ texto: 'Cancelar', valor: null }].concat(g.id ? [{ texto: '🗑️ Borrar', valor: 'b' }] : [], [{ texto: 'Guardar', clase: 'primario', valor: 1 }]));
     if (!r) return;
     try {
-      if (r === 'b') await conCarga(() => rpc('gasto_fijo_borrar', { p_id: g.id }));
-      else { await conCarga(() => rpc('gasto_fijo_guardar', { p_id: g.id || null, p_categoria: cat.value.trim(), p_descripcion: des.value.trim(), p_monto: Math.round(+mon.value), p_dia: Math.round(+dia.value), p_activo: act.checked }));
+      if (r === 'b') await conCarga(() => escribir('gasto_fijo_borrar', { p_id: g.id }));
+      else { await conCarga(() => escribir('gasto_fijo_guardar', { p_id: g.id || null, p_categoria: cat.value.trim(), p_descripcion: des.value.trim(), p_monto: Math.round(+mon.value), p_dia: Math.round(+dia.value), p_activo: act.checked }));
         const n = await rpc('gastos_fijos_aplicar').catch(() => 0); toast(n > 0 ? '💾 Guardado · ' + n + ' anotado en la caja de este mes' : '💾 Guardado'); }
       vFijos();
     } catch (e) { error(e); }
@@ -2487,8 +2537,8 @@
       [{ texto: 'Cancelar', valor: null }].concat(c.id ? [{ texto: '🗑️ Borrar', valor: 'b' }] : [], [{ texto: 'Guardar', clase: 'primario', valor: 1 }]));
     if (!r) return;
     try {
-      if (r === 'b') { if (!(await confirmar('¿Borrar esta cuenta por pagar?'))) return; await conCarga(() => rpc('cpp_borrar', { p_id: c.id })); toast('🗑️ Borrada'); }
-      else { await conCarga(() => rpc('cpp_guardar', { p_id: c.id || null, p_proveedor: pv.value.trim(), p_detalle: de.value.trim(), p_monto: Math.round(+mo.value), p_vence: ve.value || null, p_mensual: me.checked })); toast('💾 Guardada'); }
+      if (r === 'b') { if (!(await confirmar('¿Borrar esta cuenta por pagar?'))) return; await conCarga(() => escribir('cpp_borrar', { p_id: c.id })); toast('🗑️ Borrada'); }
+      else { await conCarga(() => escribir('cpp_guardar', { p_id: c.id || null, p_proveedor: pv.value.trim(), p_detalle: de.value.trim(), p_monto: Math.round(+mo.value), p_vence: ve.value || null, p_mensual: me.checked })); toast('💾 Guardada'); }
       vPagar();
     } catch (e) { error(e); }
   }
@@ -2496,7 +2546,7 @@
     const r = await dialogo('✅ Pagar a ' + c.proveedor, el('p', null, pesos(c.monto) + ' quedará como gasto en tu caja (categoría Proveedores). ¿Cómo pagaste?'),
       [{ texto: 'Cancelar', valor: null }, { texto: '💵 Efectivo', valor: 'efectivo' }, { texto: '🏦 Transferencia', clase: 'primario', valor: 'transferencia' }]);
     if (!r) return;
-    try { await conCarga(() => rpc('cpp_pagar', { p_id: c.id, p_medio: r })); toast('✅ Pagada y anotada en tu caja'); vPagar(); } catch (e) { error(e); }
+    try { await conCarga(() => escribir('cpp_pagar', { p_id: c.id, p_medio: r })); toast('✅ Pagada y anotada en tu caja'); vPagar(); } catch (e) { error(e); }
   }
   // ================= G104 · 💵 CIERRE DE CAJA → G198 #20: caja universal del núcleo (CFX_CIERRE: 🔓 abrir → 🔒 cerrar → abrir otra vez) =================
   // Antes era un cierre por día que, una vez cerrado, solo decía "Volver a cerrar" y no dejaba abrir. Los cierres de antes salen en el historial.

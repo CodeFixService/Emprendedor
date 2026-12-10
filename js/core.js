@@ -267,6 +267,7 @@
     if (x.pista === 'PLAN' && global.LC.alPlan) { global.LC.alPlan(x.message); return; }
     if (x.pista === 'BLOQUEADO' && global.LC.alBloqueo) { global.LC.alBloqueo(x.message); return; }
     if (x.pista === 'SESION' && global.LC.alSesion) { global.LC.alSesion(); return; }
+    if (x.pista === 'COLA') { toast(x.message, { ms: 4000 }); return; }  // G199: quedó ⏳ en la bandeja (no es error)
     toast(x.message, { error: true, ms: 5500 });
   }
 
