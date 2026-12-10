@@ -229,15 +229,15 @@
       } },
       { k: 'reglas', ico: '⚖️', t: 'Reglas', d: 'Prueba, gracia, invitados y feriados', abrir: (z) => {
         const f = { prueba: inp(a.dias_prueba, { type: 'number' }), gracia: inp(a.dias_gracia, { type: 'number' }), comp: inp(a.dias_comprobantes, { type: 'number' }), aviso: inp(a.dias_aviso, { type: 'number' }),
-          vlegal: inp(a.version_legal, { type: 'number' }), refDias: inp(a.dias_referido, { type: 'number' }), refMin: inp(a.ref_min_registros, { type: 'number' }), refMax: inp(a.ref_max_premios, { type: 'number' }) };
+          vlegal: inp(a.version_legal, { type: 'number' }), refMin: inp(a.ref_min_registros, { type: 'number' }), refMax: inp(a.ref_max_premios, { type: 'number' }) };
         z.append(el('div', { class: 'tarjeta' }, el('div', { class: 'grid2' }, campo('Días de prueba Pro', f.prueba, 'Al crear una billetera.'), campo('Días de gracia', f.gracia, 'Después de vencer la mensualidad.'),
             campo('Días que se guardan los comprobantes', f.comp, 'Después la foto se borra sola.'), campo('Aviso antes de vencer (días)', f.aviso, 'Además avisa 3 y 1 día antes y el mismo día.'))),
           el('div', { class: 'tarjeta' }, el('h2', null, '🎁 Invita y gana'), el('p', { class: 'sutil' }, 'Cada billetera tiene su link para invitar. Cuando el invitado se usa de verdad, quien invitó gana días de Pro.'),
-            el('div', { class: 'grid3' }, campo('Días de Pro por invitado', f.refDias, '0 = apagado'), campo('Registros mínimos', f.refMin, 'Ventas, gastos o fiados del invitado'), campo('Máximo de premios', f.refMax, 'Por billetera'))),
+            el('p', { class: 'muted' }, '🤝 Los días de Pro por invitado se cambian en el Centro de Mando → Control → 🎁 Referidos (un solo lugar).'), el('div', { class: 'grid3' }, campo('Registros mínimos', f.refMin, 'Ventas, gastos o fiados del invitado'), campo('Máximo de premios', f.refMax, 'Por billetera'))),
           el('div', { class: 'tarjeta' }, campo('Versión de los textos legales', f.vlegal, 'Súbela si cambias los Términos: todos deberán aceptarlos de nuevo.'),
             el('p', { class: 'sutil' }, 'En feriados no se puede cobrar.'), el('button', { class: 'btn', type: 'button', onclick: feriados }, '📅 Ver y editar feriados')),
           guardar(() => ({ dias_prueba: num(f.prueba), dias_gracia: num(f.gracia), dias_comprobantes: num(f.comp), dias_aviso: num(f.aviso), version_legal: num(f.vlegal),
-            dias_referido: num(f.refDias), ref_min_registros: num(f.refMin), ref_max_premios: num(f.refMax) }), 'reglas'));
+            ref_min_registros: num(f.refMin), ref_max_premios: num(f.refMax) }), 'reglas'));
       } },
       { k: 'push', ico: '🔔', t: 'Notificaciones', d: 'Claves push y servidor', abrir: (z) => {
         z.append(el('div', { class: 'tarjeta' }, el('p', null, cfg.vapid_public ? '✅ Claves push configuradas' : '⚠️ Falta generar las claves push'),
