@@ -304,7 +304,7 @@
         a('#comprobantes', 'Comprobantes', 'Transferencias por revisar', 'recibo'),
         d && a('#reportes', 'Reportes', '', 'grafico', 'estadisticas'),
         d && a('#productos', 'Productos frecuentes', 'Precios, costo y stock', 'etiqueta', 'stock inventario'),
-        a('#cierre', 'Cierre de caja', 'Cuadra el efectivo del día', 'caja'),
+        a('#cierre', 'Caja: abrir y cerrar', 'Cuadra el efectivo de cada turno', 'caja'),
         window.CFX_CALC && { t: 'Calculadora', d: 'Promedio, %, margen, IVA, cuotas', ico: 'calculadora', extra: 'calcular promedio porcentaje iva margen descuento cuotas', accion: () => CFX_CALC.abrir({ titulo: 'Calculadora' }) },
         d && a('#pagar', 'Cuentas por pagar', 'Lo que debes a proveedores', 'pesos', 'proveedores'),
         d && a('#fijos', 'Gastos fijos', 'Se anotan solos cada mes', 'repetir'),
@@ -1204,7 +1204,7 @@
       d && { k: 'fijos', ico: '🔁', t: 'Gastos fijos', d: 'Se anotan solos cada mes', dato: mod('gastos_fijos') ? '' : '🧩', grupo: g, ir: '#fijos' },
       d && { k: 'contador', ico: '🧮', t: 'Link para el contador', dato: mod('contador') ? '' : '🧩', grupo: g, ir: '#contador' },
       d && { k: 'pagar', ico: '📤', t: 'Cuentas por pagar', d: 'Lo que debes a proveedores', dato: mod('cuentas_pagar') ? '' : '🧩', grupo: g, ir: '#pagar' },
-      { k: 'cierre', ico: '💵', t: 'Cierre de caja', d: 'Cuadra el efectivo del día', dato: mod('cierre_caja') ? '' : '🧩', grupo: g, ir: '#cierre' },
+      { k: 'cierre', ico: '💵', t: 'Caja: abrir y cerrar', d: 'Cuadra el efectivo de cada turno', dato: mod('cierre_caja') ? '' : '🧩', grupo: g, ir: '#cierre' },
       d && { k: 'avisovence', ico: '🔔', t: 'Aviso de vencimiento', d: 'Le avisamos solo al cliente', dato: mod('aviso_vence') ? '' : '🧩', grupo: g, ir: '#avisovence' },
       d && window.CodeFixVitrina && CodeFixVitrina.redes && { k: 'misredes', ico: '📱', t: 'Mis redes', d: 'Instagram, TikTok… con ícono para tus clientes', grupo: g, ir: '#misredes' },  // G141 a (núcleo)
       d && { k: 'estudio', ico: '🎬', t: 'Estudio de contenido', d: 'Ideas para tus redes listas para copiar', dato: mod('estudio') ? '' : '🧩', grupo: g, ir: '#estudio' },  // G112 d (núcleo)
@@ -1879,10 +1879,10 @@
     // Cerrar el día: usa el cierre de caja (cuadra el efectivo). Queda marcado 🔒 en la lista de días.
     const tarjetaCierre = c
       ? el('div', { class: 'tarjeta mb', id: 'cjCerrado' }, el('div', { class: 'fila entre', style: 'gap:8px' },
-          el('div', null, el('div', { class: 'nom' }, '🔒 Día cerrado'), el('div', { class: 'sub sutil' }, 'Contaste ' + pesos(c.contado) + ' en efectivo' + (c.retiro ? ' · sacaste ' + pesos(c.retiro) : ''))),
+          el('div', null, el('div', { class: 'nom' }, '🔒 Caja cerrada este día'), el('div', { class: 'sub sutil' }, 'Contaste ' + pesos(c.contado) + ' en efectivo' + (c.retiro ? ' · sacaste ' + pesos(c.retiro) : ''))),
           el('span', { class: 'tag ' + (c.diferencia === 0 ? 'verde' : 'rojo') }, c.diferencia === 0 ? '✓ Cuadra' : (c.diferencia > 0 ? 'Sobran ' : 'Faltan ') + pesos(Math.abs(c.diferencia)))),
-        el('a', { class: 'btn ancho mt', href: '#cierre/' + d, style: 'text-decoration:none' }, '✏️ Ver o corregir el cierre'))
-      : diasEntre(d, hoy) <= 62 ? el('a', { class: 'btn primario ancho mb', id: 'cjCerrar', href: '#cierre/' + d, style: 'text-decoration:none' }, '🔒 Cerrar ' + (esHoy ? 'el día de hoy' : 'este día') + (mod('cierre_caja') ? '' : ' 🧩')) : null;
+        el('a', { class: 'btn ancho mt', href: '#cierre', style: 'text-decoration:none' }, '💵 Ver la caja'))
+      : esHoy ? el('a', { class: 'btn primario ancho mb', id: 'cjCerrar', href: '#cierre', style: 'text-decoration:none' }, '💵 Abrir o cerrar caja' + (mod('cierre_caja') ? '' : ' 🧩')) : null;
     pintar(
       chipsModoCaja('dia', d),
       el('div', { class: 'fila entre mb' },
@@ -2498,55 +2498,14 @@
     if (!r) return;
     try { await conCarga(() => rpc('cpp_pagar', { p_id: c.id, p_medio: r })); toast('✅ Pagada y anotada en tu caja'); vPagar(); } catch (e) { error(e); }
   }
-  // ================= G104 · 💵 CIERRE DE CAJA =================
-  async function vCierre(dia) {
+  // ================= G104 · 💵 CIERRE DE CAJA → G198 #20: caja universal del núcleo (CFX_CIERRE: 🔓 abrir → 🔒 cerrar → abrir otra vez) =================
+  // Antes era un cierre por día que, una vez cerrado, solo decía "Volver a cerrar" y no dejaba abrir. Los cierres de antes salen en el historial.
+  async function vCierre() {
     if (!mod('cierre_caja')) return sinModulo('cierre_caja', '💵 Cierre de caja');
-    const d = /^\d{4}-\d{2}-\d{2}$/.test(dia || '') ? dia : hoyISO();
-    const x = await conCarga(() => rpc('cierre_ver', { p_dia: d })).catch((e) => { error(e); return null; }); if (!x) return;
-    const c = x.cierre;
-    const ini = el('input', { id: 'ccIni', type: 'number', inputmode: 'numeric', min: 0, value: c ? c.inicial : x.inicial_sugerido });
-    const con = el('input', { id: 'ccCont', type: 'number', inputmode: 'numeric', min: 0, value: c ? c.contado : '', placeholder: 'Lo que hay en la caja' });
-    const nota = el('input', { id: 'ccNota', maxlength: 200, value: c ? c.nota : '', placeholder: 'Ej: faltó cambio' });
-    // G171: 💸 lo que sacaste al cerrar (transferencia/depósito al banco). No toca el balance: mañana partes con contado − retiro.
-    const ret = el('input', { id: 'ccRet', type: 'number', inputmode: 'numeric', min: 0, value: c && c.retiro ? c.retiro : '', placeholder: '0' });
-    const queda = el('strong', { id: 'ccQueda', style: 'white-space:nowrap' });
-    const esp = el('strong', { id: 'ccEsp', style: 'white-space:nowrap' }), dif = el('div', { id: 'ccDif', class: 'mt' });
-    const calc = () => { const e = (Math.round(+ini.value) || 0) + x.ventas + x.abonos - x.gastos; esp.textContent = pesos(e);
-      queda.textContent = pesos(Math.max(0, (Math.round(+con.value) || 0) - (Math.round(+ret.value) || 0)));
-      if (con.value === '') { vaciar(dif); return; } const df = Math.round(+con.value) - e;
-      vaciar(dif).append(el('div', { class: 'banda ' + (df === 0 ? 'info' : 'error') }, df === 0 ? '✅ Cuadra perfecto' : (df > 0 ? '⬆️ Sobran ' : '⬇️ Faltan ') + pesos(Math.abs(df)))); };
-    ini.oninput = calc; con.oninput = calc; ret.oninput = calc;
-    const dEnt = (x.otros || 0) + (x.otros_abonos || 0), dSal = x.otros_gastos || 0, sinEf = !x.ventas && !x.abonos && !x.gastos;
-    const fecha = el('input', { id: 'ccDia', type: 'date', value: d, max: hoyISO(), onchange: (e) => { if (e.target.value) location.hash = 'cierre/' + e.target.value; } });
-    const lin = (t, v, cl) => el('div', { class: 'fila entre', style: 'gap:8px' }, el('span', null, t), el('strong', { class: cl || '', style: 'white-space:nowrap' }, v));
-    const cmp = (t, i) => el('div', { class: 'campo' }, el('label', { for: i.id }, t), i);
-    pintar(el('h2', null, '💵 Cierre de caja'), el('p', { class: 'sutil' }, 'Cuenta el efectivo al cerrar y ve al tiro si cuadra.'),
-      el('details', { class: 'mb', id: 'ccComo' }, el('summary', null, '❓ ¿Cómo se usa?'), el('div', { class: 'sutil' },
-        el('p', null, '✅ Cerrar caja NO cambia tu balance: solo anota cuánto efectivo contaste.'),
-        el('p', null, '📲 Lo que entra por transferencia o tarjeta va directo a tu cuenta: se muestra aparte y no se cuenta.'),
-        el('p', null, '💸 Si al cerrar depositas o transfieres el efectivo al banco, anótalo en "Lo que sacaste". Mañana partes con lo que quedó.'))),
-      cmp('Día', fecha),
-      el('a', { class: 'btn texto ancho mb', id: 'ccVerDia', href: '#caja/' + d, style: 'text-decoration:none' }, '📆 Ver todo lo de este día'),
-      sinEf ? el('div', { class: 'banda info mb', id: 'ccSinEf' }, 'Hoy no hubo efectivo. Si todo fue por transferencia, pon 0 en lo que contaste y cierra.') : null,
-      el('div', { class: 'tarjeta' }, cmp('💵 Efectivo con que partiste', ini), lin('➕ Ventas en efectivo', pesos(x.ventas), 'verde'), lin('➕ Abonos en efectivo', pesos(x.abonos), 'verde'),
-        lin('➖ Gastos en efectivo', pesos(x.gastos), 'rojo'), el('hr'), el('div', { class: 'fila entre', style: 'gap:8px' }, el('span', null, 'Debería haber'), esp),
-      ),
-      dEnt || dSal ? el('div', { class: 'tarjeta', id: 'ccDigital' }, el('div', { class: 'nom mb' }, '📲 Transferencia y tarjeta (no se cuenta)'),
-        lin('➕ Entró', pesos(dEnt), 'verde'), lin('➖ Salió', pesos(dSal), 'rojo'), el('hr'), lin('Neto del día en tu cuenta', pesos(dEnt - dSal))) : null,
-      el('div', { class: 'tarjeta' }, cmp('🧮 Efectivo que contaste', con), dif,
-        cmp('💸 Lo que sacaste al cerrar (banco/transferencia)', ret),
-        el('button', { class: 'btn ancho', type: 'button', id: 'ccTodo', onclick: () => { ret.value = con.value || 0; calc(); } }, '💸 Lo saqué todo'),
-        el('div', { class: 'fila entre mt mb', style: 'gap:8px' }, el('span', null, 'Queda en caja para mañana'), queda),
-        cmp('Nota (opcional)', nota),
-        el('button', { class: 'btn primario mt', type: 'button', id: 'ccGuardar', style: 'width:100%', onclick: async () => {
-          if (con.value === '') { toast('Escribe cuánto efectivo contaste', { error: true }); return; }
-          const rt = Math.round(+ret.value) || 0; if (rt > Math.round(+con.value)) { toast('Lo que sacaste no puede ser más que lo que contaste', { error: true }); return; }
-          try { const r = await conCarga(() => rpc('cierre_guardar', { p_dia: d, p_inicial: Math.round(+ini.value) || 0, p_contado: Math.round(+con.value), p_nota: nota.value.trim(), p_retiro: rt }));
-            toast(r.diferencia === 0 ? '✅ Caja cerrada: cuadra' : '💾 Cierre guardado con diferencia de ' + pesos(Math.abs(r.diferencia))); vCierre(d); } catch (e) { error(e); } } }, c ? '💾 Volver a cerrar' : '🔒 Cerrar caja')),
-      x.historial.length ? el('details', { class: 'mt' }, el('summary', null, '📅 Cierres anteriores (' + x.historial.length + ')'), el('div', { class: 'lista' }, x.historial.map((h) => el('a', { class: 'item', href: '#cierre/' + h.dia },
-        el('div', { class: 'crece' }, el('div', { class: 'nom' }, fechaLarga(h.dia)), el('div', { class: 'sub' }, 'Contado ' + pesos(h.contado) + (h.retiro ? ' · 💸 sacaste ' + pesos(h.retiro) : '') + (h.nota ? ' · ' + h.nota : ''))),
-        el('span', { class: 'tag ' + (h.diferencia === 0 ? 'verde' : 'rojo') }, h.diferencia === 0 ? '✓' : (h.diferencia > 0 ? '+' : '−') + pesos(Math.abs(h.diferencia))))))) : null);
-    calc();
+    const zona = el('div', { id: 'ccCaja' });
+    pintar(el('h2', null, '💵 Caja'), el('p', { class: 'sutil' }, 'Ábrela al empezar, ciérrala al terminar: ves al tiro si el efectivo cuadra.'), zona,
+      el('a', { class: 'btn texto ancho mt', id: 'ccVerDia', href: '#caja/' + hoyISO(), style: 'text-decoration:none' }, '📆 Ver todo lo de hoy'));
+    window.CFX_CIERRE.montar(zona, { rpc, verDia: (d) => '#caja/' + d });
   }
   // ================= G104 · 🔔 AVISO DE VENCIMIENTO AUTOMÁTICO =================
   async function vAvisoVence() {

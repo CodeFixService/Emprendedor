@@ -17,7 +17,7 @@ grant usage on schema privado to authenticated;
 -- ---------- Configuración interna ----------
 create table if not exists privado.config (clave text primary key, valor text not null);
 insert into privado.config values
-  ('version_bd', '94'),
+  ('version_bd', '95'),
   ('admin_email', 'juanjosuecastilloloyola@gmail.com'),
   ('url_proyecto', 'https://zbgfvxsqajtixjzxoxeu.supabase.co'),
   ('zona', 'America/Santiago'),
@@ -5848,7 +5848,7 @@ grant execute on function public.cfx_es_socio(), public.cfx_socios_lista(), publ
 --   Nada se borra solo: las vacías se borran con un toque; las que tienen datos piden descargar el respaldo y escribir "sí".
 --   cfx_tablas() = las tablas que crea este archivo (la revisa pruebas/inventario.py --verificar).
 -- ---------------------------------------------------------------------
-create or replace function public.cfx_tablas() returns text[] language sql immutable as $$ select array['privado.archivos_por_borrar', 'privado.config', 'privado.fotos_pendientes', 'privado.limites', 'privado.pruebas_usadas', 'privado.secretos', 'privado.tareas_hechas', 'public.acuerdos', 'public.ajustes', 'public.auditoria', 'public.caja', 'public.categorias', 'public.cfx_analisis', 'public.cfx_anuncio_vistos', 'public.cfx_anuncios', 'public.cfx_bloqueos', 'public.cfx_boleta_cuentas', 'public.cfx_boletas', 'public.cfx_brechas', 'public.cfx_calificaciones', 'public.cfx_cargas', 'public.cfx_carritos', 'public.cfx_catalogo_propio', 'public.cfx_chat', 'public.cfx_clave_temporal', 'public.cfx_claves', 'public.cfx_config', 'public.cfx_consent', 'public.cfx_consent_hist', 'public.cfx_cupones', 'public.cfx_derechos', 'public.cfx_descuentos', 'public.cfx_equipos', 'public.cfx_errores', 'public.cfx_estudio', 'public.cfx_exentos', 'public.cfx_fallas', 'public.cfx_flow_negocio', 'public.cfx_hilos', 'public.cfx_keys', 'public.cfx_legal', 'public.cfx_login_fallos', 'public.cfx_login_qr', 'public.cfx_mensajes', 'public.cfx_modulos_bajas', 'public.cfx_modulos_cupones', 'public.cfx_modulos_historial', 'public.cfx_modulos_negocio', 'public.cfx_modulos_ofertas', 'public.cfx_modulos_pruebas', 'public.cfx_modulos_registro', 'public.cfx_mp_avisos', 'public.cfx_mp_neg_cobros', 'public.cfx_mp_neg_sub_pagos', 'public.cfx_mp_neg_subs', 'public.cfx_mp_negocio', 'public.cfx_mp_sub_cobros', 'public.cfx_mp_subs', 'public.cfx_pagos', 'public.cfx_personal', 'public.cfx_pin', 'public.cfx_pruebas_usadas', 'public.cfx_push_entrega', 'public.cfx_recurrente_cobros', 'public.cfx_recurrentes', 'public.cfx_redes', 'public.cfx_redes_persona', 'public.cfx_ref_codigos', 'public.cfx_referidos', 'public.cfx_registro', 'public.cfx_reportes', 'public.cfx_salud', 'public.cfx_secretos', 'public.cfx_sellos', 'public.cfx_sellos_cfg', 'public.cfx_socios', 'public.cfx_tunel', 'public.cfx_verificaciones', 'public.cfx_versiones', 'public.cierres_caja', 'public.clientes', 'public.cola_push', 'public.comprobantes', 'public.conexion_movs', 'public.conexiones', 'public.cuentas_pagar', 'public.cuotas', 'public.cupones', 'public.feriados', 'public.gastos_fijos', 'public.invitaciones', 'public.keys', 'public.miembros', 'public.movimientos', 'public.negocios', 'public.notificaciones', 'public.perfiles', 'public.productos', 'public.push_subs', 'public.recordatorios', 'public.sesiones_cliente', 'public.solicitudes_pago', 'public.soporte', 'public.uso_mensual', 'public.ventas_cuotas'] $$;
+create or replace function public.cfx_tablas() returns text[] language sql immutable as $$ select array['privado.archivos_por_borrar', 'privado.config', 'privado.fotos_pendientes', 'privado.limites', 'privado.pruebas_usadas', 'privado.secretos', 'privado.tareas_hechas', 'public.acuerdos', 'public.ajustes', 'public.auditoria', 'public.caja', 'public.categorias', 'public.cfx_analisis', 'public.cfx_anuncio_vistos', 'public.cfx_anuncios', 'public.cfx_bloqueos', 'public.cfx_boleta_cuentas', 'public.cfx_boletas', 'public.cfx_brechas', 'public.cfx_caja_turnos', 'public.cfx_calificaciones', 'public.cfx_cargas', 'public.cfx_carritos', 'public.cfx_catalogo_propio', 'public.cfx_chat', 'public.cfx_clave_temporal', 'public.cfx_claves', 'public.cfx_config', 'public.cfx_consent', 'public.cfx_consent_hist', 'public.cfx_cupones', 'public.cfx_derechos', 'public.cfx_descuentos', 'public.cfx_equipos', 'public.cfx_errores', 'public.cfx_estudio', 'public.cfx_exentos', 'public.cfx_fallas', 'public.cfx_flow_negocio', 'public.cfx_hilos', 'public.cfx_keys', 'public.cfx_legal', 'public.cfx_login_fallos', 'public.cfx_login_qr', 'public.cfx_mensajes', 'public.cfx_modulos_bajas', 'public.cfx_modulos_cupones', 'public.cfx_modulos_historial', 'public.cfx_modulos_negocio', 'public.cfx_modulos_ofertas', 'public.cfx_modulos_pruebas', 'public.cfx_modulos_registro', 'public.cfx_mp_avisos', 'public.cfx_mp_neg_cobros', 'public.cfx_mp_neg_sub_pagos', 'public.cfx_mp_neg_subs', 'public.cfx_mp_negocio', 'public.cfx_mp_sub_cobros', 'public.cfx_mp_subs', 'public.cfx_pagos', 'public.cfx_personal', 'public.cfx_pin', 'public.cfx_pruebas_usadas', 'public.cfx_push_entrega', 'public.cfx_recurrente_cobros', 'public.cfx_recurrentes', 'public.cfx_redes', 'public.cfx_redes_persona', 'public.cfx_ref_codigos', 'public.cfx_referidos', 'public.cfx_registro', 'public.cfx_reportes', 'public.cfx_salud', 'public.cfx_secretos', 'public.cfx_sellos', 'public.cfx_sellos_cfg', 'public.cfx_socios', 'public.cfx_tunel', 'public.cfx_verificaciones', 'public.cfx_versiones', 'public.cierres_caja', 'public.clientes', 'public.cola_push', 'public.comprobantes', 'public.conexion_movs', 'public.conexiones', 'public.cuentas_pagar', 'public.cuotas', 'public.cupones', 'public.feriados', 'public.gastos_fijos', 'public.invitaciones', 'public.keys', 'public.miembros', 'public.movimientos', 'public.negocios', 'public.notificaciones', 'public.perfiles', 'public.productos', 'public.push_subs', 'public.recordatorios', 'public.sesiones_cliente', 'public.solicitudes_pago', 'public.soporte', 'public.uso_mensual', 'public.ventas_cuotas'] $$;
 create or replace function public.cfx_inventario() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare r record; n bigint; out jsonb := '[]'::jsonb;
@@ -6298,7 +6298,7 @@ language sql immutable as $$
          ('courier', '🚚 Courier Chilexpress', 'Cotiza el envío y saca la etiqueta de Chilexpress desde el pedido: el código de seguimiento le llega solo a tu cliente.'),
          -- G104: más módulos de cobranza (Billetera).
          ('cuentas_pagar', '📤 Cuentas por pagar', 'Lo que debes a tus proveedores con su vencimiento: te avisamos antes y al pagar queda como gasto en tu caja.'),
-         ('cierre_caja', '💵 Cierre de caja', 'Al cerrar cuentas el efectivo y ves al tiro si cuadra, sobra o falta. Queda el historial de cada día.'),
+         ('cierre_caja', '💵 Caja: abrir y cerrar', 'Abres la caja con tu efectivo y al cerrar cuentas: ves al tiro si cuadra, sobra o falta. Luego la abres otra vez. Queda el historial.'),  -- G198 #20: caja universal (sql/caja.sql)
          ('aviso_vence', '🔔 Aviso de vencimiento automático', 'El día antes y el día que vence, a tu cliente le llega el aviso en su celular con su saldo y link para pagar. Solo, respetando la ley.'),
          -- G104: más módulos de estacionamientos (Estaciona).
          ('tarifas', '🌙 Tarifa fin de semana y noche', 'Cobra distinto el sábado, domingo y de noche: un % más (o menos) que se calcula solo al reservar.'),
@@ -10814,6 +10814,170 @@ begin
 exception when others then
   raise notice 'Limpieza de equipos no programada (%).', sqlerrm;
 end $$;
+
+-- ---------------------------------------------------------------------
+-- G198 #20 💵 CAJA UNIVERSAL (módulo 'cierre_caja': Billetera, Despega, BiciTaller, Estaciona y Barbería; UI: nucleo/cierre.js = CFX_CIERRE).
+--   🔓 Abrir caja (con cuánto efectivo partes) → se vende → 🔒 Cerrar caja (cuentas el efectivo: cuadra, sobra o falta) → 🔓 abrir otra vez.
+--   Una sola caja abierta por negocio (índice parcial). Cuenta desde el último cierre (o desde las 00:00 de hoy si fue antes):
+--   si olvidaste abrir, lo vendido en el día igual entra. Lo que se cierra queda en el historial (nada se borra).
+--   Ganchos opcionales de la app (to_regprocedure):
+--     cfx_caja_efectivo_app(negocio uuid, desde timestamptz, hasta timestamptz) jsonb → { ventas, abonos, gastos, otros, otros_gastos }
+--        (efectivo que entró/salió en ese rango, calculado en la base). Sin gancho: lo manda la app (Despega: Caja guarda sus ventas
+--        en el teléfono) o se escribe a mano.
+--     cfx_caja_puede_app(negocio uuid) boolean → candado propio del módulo (sin gancho: cfx_modulo_de('cierre_caja')).
+-- ---------------------------------------------------------------------
+create table if not exists public.cfx_caja_turnos (
+  id uuid primary key default gen_random_uuid(),
+  negocio uuid not null,
+  abierta timestamptz not null default now(),   -- cuándo se tocó 🔓 Abrir
+  desde timestamptz not null default now(),     -- desde cuándo cuenta lo vendido (último cierre o 00:00 de hoy)
+  abrio uuid,
+  inicial int not null default 0 check (inicial between 0 and 99999999),
+  cerrada timestamptz,
+  cerro uuid,
+  mov jsonb not null default '{}',
+  esperado int,
+  contado int check (contado is null or contado between 0 and 99999999),
+  diferencia int,
+  retiro int not null default 0 check (retiro between 0 and 99999999),
+  nota text not null default '' check (char_length(nota) <= 200),
+  legado text unique                            -- Billetera: 'cierre:<id>' de cierres_caja (G104), migrado sin perder nada
+);
+create unique index if not exists cfx_caja_turnos_abierta on public.cfx_caja_turnos (negocio) where cerrada is null;
+create index if not exists cfx_caja_turnos_neg on public.cfx_caja_turnos (negocio, abierta desc);
+alter table public.cfx_caja_turnos enable row level security;
+revoke all on public.cfx_caja_turnos from anon, authenticated;
+
+create or replace function public._cfx_caja_neg() returns uuid
+language sql stable security definer set search_path = '' as $$ select public.cfx_negocio_cuenta(auth.uid()) $$;
+create or replace function public.cfx_caja_puede(n uuid) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+declare r boolean;
+begin
+  if n is null then return false; end if;
+  if to_regprocedure('public.cfx_caja_puede_app(uuid)') is not null then
+    execute 'select public.cfx_caja_puede_app($1)' into r using n; return coalesce(r, false);
+  end if;
+  return public.cfx_modulo_de('cierre_caja', n);
+end $$;
+-- Montos de la pantalla: enteros de 0 a 99.999.999 (lo demás = 0).
+create or replace function public._cfx_caja_int(v jsonb, k text) returns int
+language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(v -> k) = 'number' then greatest(0, least(99999999, round((v ->> k)::numeric)::int)) else 0 end
+$$;
+-- Efectivo del rango: el gancho de la app manda; sin gancho, lo que trae la pantalla (fuente 'app' o 'mano').
+create or replace function public._cfx_caja_mov(n uuid, d timestamptz, h timestamptz, p jsonb) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare r jsonb;
+begin
+  if to_regprocedure('public.cfx_caja_efectivo_app(uuid, timestamptz, timestamptz)') is not null then
+    execute 'select public.cfx_caja_efectivo_app($1, $2, $3)' into r using n, d, h;
+    r := coalesce(r, '{}');
+    return jsonb_build_object('fuente', 'base', 'ventas', public._cfx_caja_int(r, 'ventas'), 'abonos', public._cfx_caja_int(r, 'abonos'),
+      'gastos', public._cfx_caja_int(r, 'gastos'), 'otros', public._cfx_caja_int(r, 'otros'), 'otros_gastos', public._cfx_caja_int(r, 'otros_gastos'));
+  end if;
+  p := case when jsonb_typeof(p) = 'object' then p else '{}' end;
+  return jsonb_build_object('fuente', case when p ->> 'fuente' = 'app' then 'app' else 'mano' end, 'ventas', public._cfx_caja_int(p, 'ventas'),
+    'abonos', public._cfx_caja_int(p, 'abonos'), 'gastos', public._cfx_caja_int(p, 'gastos'), 'otros', public._cfx_caja_int(p, 'otros'),
+    'otros_gastos', public._cfx_caja_int(p, 'otros_gastos'));
+end $$;
+create or replace function public._cfx_caja_json(t public.cfx_caja_turnos) returns jsonb
+language sql stable set search_path = '' as $$
+  select jsonb_build_object('id', t.id, 'abierta', t.abierta, 'desde', t.desde, 'inicial', t.inicial, 'cerrada', t.cerrada, 'mov', t.mov,
+    'esperado', t.esperado, 'contado', t.contado, 'diferencia', t.diferencia, 'retiro', t.retiro, 'nota', t.nota,
+    'dia', (coalesce(t.cerrada, t.abierta) at time zone 'America/Santiago')::date, 'legado', t.legado is not null)
+$$;
+-- Desde cuándo cuenta una caja que se abre ahora: el último cierre o las 00:00 de hoy (lo que sea más tarde).
+create or replace function public._cfx_caja_desde(n uuid) returns timestamptz
+language sql stable security definer set search_path = '' as $$
+  select greatest(((now() at time zone 'America/Santiago')::date)::timestamp at time zone 'America/Santiago',
+    coalesce((select max(cerrada) from public.cfx_caja_turnos where negocio = n), '-infinity'::timestamptz))
+$$;
+
+-- Estado: { puede, auto (la base calcula el efectivo), abierta (con mov y esperado al momento), sugerido, historial[30] }.
+-- p_mov = lo que la pantalla sabe del efectivo de la caja abierta (solo si la app no tiene gancho).
+create or replace function public.cfx_caja_estado(p_mov jsonb default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare n uuid := public._cfx_caja_neg(); t public.cfx_caja_turnos; m jsonb; ult public.cfx_caja_turnos;
+begin
+  if n is null then return jsonb_build_object('ok', false, 'error', 'Inicia sesión con tu negocio'); end if;
+  if not public.cfx_caja_puede(n) then return jsonb_build_object('ok', true, 'puede', false); end if;
+  select * into t from public.cfx_caja_turnos where negocio = n and cerrada is null;
+  select * into ult from public.cfx_caja_turnos where negocio = n and cerrada is not null order by cerrada desc limit 1;
+  if t.id is not null then m := public._cfx_caja_mov(n, t.desde, now(), p_mov); end if;
+  return jsonb_build_object('ok', true, 'puede', true,
+    'auto', to_regprocedure('public.cfx_caja_efectivo_app(uuid, timestamptz, timestamptz)') is not null,
+    'abierta', case when t.id is null then null else public._cfx_caja_json(t) || jsonb_build_object('mov', m,
+      'esperado', t.inicial + (m ->> 'ventas')::int + (m ->> 'abonos')::int - (m ->> 'gastos')::int) end,
+    'desde', case when t.id is null then public._cfx_caja_desde(n) end,
+    'sugerido', coalesce(greatest(0, ult.contado - coalesce(ult.retiro, 0)), 0),
+    'ultima', case when ult.id is null then null else public._cfx_caja_json(ult) end,
+    'historial', coalesce((select jsonb_agg(public._cfx_caja_json(h) order by h.cerrada desc) from
+      (select * from public.cfx_caja_turnos where negocio = n and cerrada is not null order by cerrada desc limit 30) h), '[]'));
+end $$;
+
+-- 🔓 Abrir caja. Si ya hay una abierta, la devuelve (no se abren dos).
+create or replace function public.cfx_caja_abrir(p_inicial int, p_nota text default '') returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare n uuid := public._cfx_caja_neg(); t public.cfx_caja_turnos;
+begin
+  if n is null then return jsonb_build_object('ok', false, 'error', 'Inicia sesión con tu negocio'); end if;
+  if not public.cfx_caja_puede(n) then return jsonb_build_object('ok', false, 'error', 'El módulo 💵 Caja no está activo'); end if;
+  if coalesce(p_inicial, -1) not between 0 and 99999999 then return jsonb_build_object('ok', false, 'error', 'Escribe con cuánto efectivo partes (0 si nada)'); end if;
+  select * into t from public.cfx_caja_turnos where negocio = n and cerrada is null;
+  if t.id is not null then return jsonb_build_object('ok', true, 'ya', true, 'turno', public._cfx_caja_json(t)); end if;
+  begin
+    insert into public.cfx_caja_turnos (negocio, desde, abrio, inicial, nota)
+    values (n, public._cfx_caja_desde(n), auth.uid(), p_inicial, left(coalesce(p_nota, ''), 200)) returning * into t;
+  exception when unique_violation then
+    select * into t from public.cfx_caja_turnos where negocio = n and cerrada is null;
+    return jsonb_build_object('ok', true, 'ya', true, 'turno', public._cfx_caja_json(t));
+  end;
+  return jsonb_build_object('ok', true, 'turno', public._cfx_caja_json(t));
+end $$;
+
+-- 🔒 Cerrar caja: el esperado lo calcula la base (gancho) o sale de p_mov; queda la diferencia. Después se puede abrir otra.
+create or replace function public.cfx_caja_cerrar(p_contado int, p_retiro int default 0, p_nota text default '', p_mov jsonb default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare n uuid := public._cfx_caja_neg(); t public.cfx_caja_turnos; m jsonb; esp int; d uuid;
+begin
+  if n is null then return jsonb_build_object('ok', false, 'error', 'Inicia sesión con tu negocio'); end if;
+  if not public.cfx_caja_puede(n) then return jsonb_build_object('ok', false, 'error', 'El módulo 💵 Caja no está activo'); end if;
+  if coalesce(p_contado, -1) not between 0 and 99999999 then return jsonb_build_object('ok', false, 'error', 'Escribe cuánto efectivo contaste'); end if;
+  if coalesce(p_retiro, 0) not between 0 and p_contado then return jsonb_build_object('ok', false, 'error', 'Lo que sacaste no puede ser más que lo que contaste'); end if;
+  select * into t from public.cfx_caja_turnos where negocio = n and cerrada is null for update;
+  if t.id is null then return jsonb_build_object('ok', false, 'error', 'La caja ya está cerrada: ábrela para empezar otra'); end if;
+  m := public._cfx_caja_mov(n, t.desde, now(), p_mov);
+  esp := t.inicial + (m ->> 'ventas')::int + (m ->> 'abonos')::int - (m ->> 'gastos')::int;
+  update public.cfx_caja_turnos set cerrada = now(), cerro = auth.uid(), mov = m, esperado = esp, contado = p_contado,
+    diferencia = p_contado - esp, retiro = coalesce(p_retiro, 0), nota = left(coalesce(nullif(trim(coalesce(p_nota, '')), ''), t.nota), 200)
+  where id = t.id returning * into t;
+  d := public.cfx_negocio_dueno(n);
+  if t.diferencia <> 0 and d is distinct from auth.uid() and to_regprocedure('public.cfx_avisar(uuid, text, text)') is not null then
+    begin
+      execute 'select public.cfx_avisar($1, $2, $3)' using d, '💵 Cierre de caja con diferencia',
+        case when t.diferencia > 0 then 'Sobran $' else 'Faltan $' end || to_char(abs(t.diferencia), 'FM999G999G999');
+    exception when others then null; end;
+  end if;
+  return jsonb_build_object('ok', true, 'turno', public._cfx_caja_json(t));
+end $$;
+
+-- ↩️ Reabrir la última caja cerrada (te equivocaste al contar): solo si no hay otra abierta y se cerró hace menos de 24 horas.
+create or replace function public.cfx_caja_reabrir() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare n uuid := public._cfx_caja_neg(); t public.cfx_caja_turnos;
+begin
+  if n is null or not public.cfx_caja_puede(n) then return jsonb_build_object('ok', false, 'error', 'El módulo 💵 Caja no está activo'); end if;
+  if exists (select 1 from public.cfx_caja_turnos where negocio = n and cerrada is null) then return jsonb_build_object('ok', false, 'error', 'Ya hay una caja abierta'); end if;
+  select * into t from public.cfx_caja_turnos where negocio = n and cerrada is not null and legado is null order by cerrada desc limit 1 for update;
+  if t.id is null or t.cerrada < now() - interval '24 hours' then return jsonb_build_object('ok', false, 'error', 'Solo se puede reabrir la última, el mismo día'); end if;
+  update public.cfx_caja_turnos set cerrada = null, cerro = null, esperado = null, contado = null, diferencia = null, retiro = 0 where id = t.id returning * into t;
+  return jsonb_build_object('ok', true, 'turno', public._cfx_caja_json(t));
+end $$;
+revoke all on function public._cfx_caja_neg(), public.cfx_caja_puede(uuid), public._cfx_caja_mov(uuid, timestamptz, timestamptz, jsonb),
+  public._cfx_caja_json(public.cfx_caja_turnos), public._cfx_caja_desde(uuid), public._cfx_caja_int(jsonb, text) from public, anon, authenticated;
+revoke all on function public.cfx_caja_estado(jsonb), public.cfx_caja_abrir(int, text), public.cfx_caja_cerrar(int, int, text, jsonb), public.cfx_caja_reabrir() from public, anon;
+grant execute on function public.cfx_caja_estado(jsonb), public.cfx_caja_abrir(int, text), public.cfx_caja_cerrar(int, int, text, jsonb), public.cfx_caja_reabrir() to authenticated;
 -- <<< CFX núcleo
 
 -- G95 🎁 Prueba Pro por botón (núcleo cfx_pro_probar): en Billetera la prueba es prueba_hasta (estado 'prueba'), no un pago.
@@ -11191,6 +11355,50 @@ begin
   end if;
   return to_jsonb(r);
 end $$;
+-- G198 #20 💵 Caja universal del núcleo (cfx_caja_turnos: 🔓 abrir → 🔒 cerrar → abrir otra vez). Lo de antes no se pierde:
+-- cada cierre del día (cierres_caja, G104) se copia como caja cerrada ('cierre:<id>') y una app vieja que cierre por día también se copia (disparador).
+create or replace function public.cfx_caja_efectivo_app(p_neg uuid, p_desde timestamptz, p_hasta timestamptz) returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select jsonb_build_object(
+    'ventas', (select coalesce(sum(monto), 0) from public.caja where negocio = p_neg and tipo = 'ingreso' and medio = 'efectivo' and anulado_at is null and fecha >= p_desde and fecha < p_hasta),
+    'abonos', (select coalesce(sum(monto), 0) from public.movimientos where negocio = p_neg and tipo = 'abono' and medio = 'efectivo' and anulado_at is null and fecha >= p_desde and fecha < p_hasta),
+    'gastos', (select coalesce(sum(monto), 0) from public.caja where negocio = p_neg and tipo = 'gasto' and medio = 'efectivo' and anulado_at is null and fecha >= p_desde and fecha < p_hasta),
+    'otros', (select coalesce(sum(monto), 0) from public.caja where negocio = p_neg and tipo = 'ingreso' and medio <> 'efectivo' and anulado_at is null and fecha >= p_desde and fecha < p_hasta)
+           + (select coalesce(sum(monto), 0) from public.movimientos where negocio = p_neg and tipo = 'abono' and medio <> 'efectivo' and anulado_at is null and fecha >= p_desde and fecha < p_hasta),
+    'otros_gastos', (select coalesce(sum(monto), 0) from public.caja where negocio = p_neg and tipo = 'gasto' and medio <> 'efectivo' and anulado_at is null and fecha >= p_desde and fecha < p_hasta))
+$$;
+create or replace function privado.cierre_a_caja() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare t0 timestamptz := new.dia::timestamp at time zone 'America/Santiago';
+begin
+  insert into public.cfx_caja_turnos (negocio, abierta, desde, abrio, inicial, cerrada, cerro, esperado, contado, diferencia, retiro, nota, legado)
+  values (new.negocio, t0, t0, new.creado_por, new.inicial, least(new.creado, t0 + interval '1 day' - interval '1 second'), new.creado_por,
+          new.esperado, new.contado, new.diferencia, coalesce(new.retiro, 0), new.nota, 'cierre:' || new.id)
+  on conflict (legado) do update set inicial = excluded.inicial, cerrada = excluded.cerrada, cerro = excluded.cerro, esperado = excluded.esperado,
+    contado = excluded.contado, diferencia = excluded.diferencia, retiro = excluded.retiro, nota = excluded.nota;
+  return new;
+end $$;
+drop trigger if exists cierres_caja_a_turnos on public.cierres_caja;
+create trigger cierres_caja_a_turnos after insert or update on public.cierres_caja for each row execute function privado.cierre_a_caja();
+update public.cierres_caja set nota = nota where not exists (select 1 from public.cfx_caja_turnos t where t.legado = 'cierre:' || cierres_caja.id);  -- copia lo de antes (1 vez)
+-- Reportes de Billetera (días marcados 🔒 y la tarjeta del día): ahora leen las cajas cerradas (las de antes vienen copiadas).
+create or replace function public.cierre_ver(p_dia date) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare n uuid := privado.exigir(); d date := coalesce(p_dia, privado.hoy()); e jsonb; ant int;
+begin
+  perform privado.modulo_o_error('cierre_caja');
+  if d > privado.hoy() or d < privado.hoy() - 62 then raise exception 'Elige un día de los últimos 2 meses'; end if;
+  e := privado.efectivo_dia(n, d);
+  select contado - coalesce(retiro, 0) into ant from public.cfx_caja_turnos where negocio = n and cerrada is not null
+    and (cerrada at time zone 'America/Santiago')::date < d order by cerrada desc limit 1;
+  return e || jsonb_build_object('dia', d, 'inicial_sugerido', coalesce(ant, 0),
+    'cierre', (select jsonb_build_object('dia', d, 'inicial', t.inicial, 'esperado', t.esperado, 'contado', t.contado, 'diferencia', t.diferencia, 'nota', t.nota, 'retiro', t.retiro)
+      from public.cfx_caja_turnos t where t.negocio = n and t.cerrada is not null and (t.cerrada at time zone 'America/Santiago')::date = d order by t.cerrada desc limit 1),
+    'historial', coalesce((select jsonb_agg(jsonb_build_object('dia', h.dia, 'esperado', h.esperado, 'contado', h.contado, 'diferencia', h.diferencia, 'nota', h.nota, 'retiro', h.retiro) order by h.dia desc)
+      from (select distinct on ((cerrada at time zone 'America/Santiago')::date) (cerrada at time zone 'America/Santiago')::date dia, esperado, contado, diferencia, nota, retiro
+            from public.cfx_caja_turnos where negocio = n and cerrada is not null order by (cerrada at time zone 'America/Santiago')::date desc, cerrada desc limit 30) h), '[]'));
+end $$;
+revoke all on function public.cfx_caja_efectivo_app(uuid, timestamptz, timestamptz), privado.cierre_a_caja() from public, anon, authenticated;
 
 -- 🔔 Aviso de vencimiento automático: 1 día antes y el día que vence, aviso al celular del cliente (si activó avisos en su link)
 -- respetando la ley de cobranza (cuenta como recordatorio: máx. 2 por semana, lunes a sábado 08–20). Al dueño: resumen del día.
