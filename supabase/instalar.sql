@@ -5900,7 +5900,7 @@ grant execute on function public.cfx_es_socio(), public.cfx_socios_lista(), publ
 --   Nada se borra solo: las vacías se borran con un toque; las que tienen datos piden descargar el respaldo y escribir "sí".
 --   cfx_tablas() = las tablas que crea este archivo (la revisa pruebas/inventario.py --verificar).
 -- ---------------------------------------------------------------------
-create or replace function public.cfx_tablas() returns text[] language sql immutable as $$ select array['privado.archivos_por_borrar', 'privado.config', 'privado.fotos_pendientes', 'privado.limites', 'privado.pruebas_usadas', 'privado.secretos', 'privado.tareas_hechas', 'public.acuerdos', 'public.ajustes', 'public.auditoria', 'public.caja', 'public.categorias', 'public.cfx_analisis', 'public.cfx_anuncio_vistos', 'public.cfx_anuncios', 'public.cfx_bloqueos', 'public.cfx_boleta_cuentas', 'public.cfx_boletas', 'public.cfx_brechas', 'public.cfx_caja_turnos', 'public.cfx_calificaciones', 'public.cfx_cargas', 'public.cfx_carritos', 'public.cfx_catalogo_propio', 'public.cfx_chat', 'public.cfx_clave_temporal', 'public.cfx_claves', 'public.cfx_config', 'public.cfx_consent', 'public.cfx_consent_hist', 'public.cfx_contador', 'public.cfx_cupones', 'public.cfx_derechos', 'public.cfx_descuentos', 'public.cfx_equipos', 'public.cfx_errores', 'public.cfx_estudio', 'public.cfx_exentos', 'public.cfx_fallas', 'public.cfx_flow_negocio', 'public.cfx_hilos', 'public.cfx_keys', 'public.cfx_legal', 'public.cfx_login_fallos', 'public.cfx_login_qr', 'public.cfx_mensajes', 'public.cfx_modulos_bajas', 'public.cfx_modulos_cupones', 'public.cfx_modulos_historial', 'public.cfx_modulos_negocio', 'public.cfx_modulos_ofertas', 'public.cfx_modulos_pruebas', 'public.cfx_modulos_registro', 'public.cfx_mp_avisos', 'public.cfx_mp_neg_cobros', 'public.cfx_mp_neg_sub_pagos', 'public.cfx_mp_neg_subs', 'public.cfx_mp_negocio', 'public.cfx_mp_sub_cobros', 'public.cfx_mp_subs', 'public.cfx_ops', 'public.cfx_opt_historial', 'public.cfx_pagos', 'public.cfx_personal', 'public.cfx_pin', 'public.cfx_pruebas_usadas', 'public.cfx_push_entrega', 'public.cfx_recurrente_cobros', 'public.cfx_recurrentes', 'public.cfx_redes', 'public.cfx_redes_persona', 'public.cfx_ref_codigos', 'public.cfx_referidos', 'public.cfx_registro', 'public.cfx_reportes', 'public.cfx_salud', 'public.cfx_secretos', 'public.cfx_sellos', 'public.cfx_sellos_cfg', 'public.cfx_socios', 'public.cfx_tunel', 'public.cfx_verificaciones', 'public.cfx_versiones', 'public.cierres_caja', 'public.clientes', 'public.cola_push', 'public.comprobantes', 'public.conexion_movs', 'public.conexiones', 'public.cuentas_pagar', 'public.cuotas', 'public.cupones', 'public.feriados', 'public.gastos_fijos', 'public.invitaciones', 'public.keys', 'public.miembros', 'public.movimientos', 'public.negocios', 'public.notificaciones', 'public.perfiles', 'public.productos', 'public.push_subs', 'public.recordatorios', 'public.sesiones_cliente', 'public.solicitudes_pago', 'public.soporte', 'public.uso_mensual', 'public.ventas_cuotas'] $$;
+create or replace function public.cfx_tablas() returns text[] language sql immutable as $$ select array['privado.archivos_por_borrar', 'privado.config', 'privado.fotos_pendientes', 'privado.limites', 'privado.pruebas_usadas', 'privado.secretos', 'privado.tareas_hechas', 'public.acuerdos', 'public.ajustes', 'public.auditoria', 'public.caja', 'public.categorias', 'public.cfx_analisis', 'public.cfx_anuncio_vistos', 'public.cfx_anuncios', 'public.cfx_bloqueos', 'public.cfx_boleta_cuentas', 'public.cfx_boletas', 'public.cfx_brechas', 'public.cfx_caja_turnos', 'public.cfx_calificaciones', 'public.cfx_cargas', 'public.cfx_carritos', 'public.cfx_catalogo_propio', 'public.cfx_chat', 'public.cfx_clave_temporal', 'public.cfx_claves', 'public.cfx_config', 'public.cfx_consent', 'public.cfx_consent_hist', 'public.cfx_contador', 'public.cfx_cupones', 'public.cfx_derechos', 'public.cfx_descuentos', 'public.cfx_equipos', 'public.cfx_errores', 'public.cfx_estudio', 'public.cfx_exentos', 'public.cfx_fallas', 'public.cfx_flow_negocio', 'public.cfx_hilos', 'public.cfx_keys', 'public.cfx_legal', 'public.cfx_login_fallos', 'public.cfx_login_qr', 'public.cfx_mensajes', 'public.cfx_modulos_bajas', 'public.cfx_modulos_cupones', 'public.cfx_modulos_historial', 'public.cfx_modulos_negocio', 'public.cfx_modulos_ofertas', 'public.cfx_modulos_pruebas', 'public.cfx_modulos_registro', 'public.cfx_mp_avisos', 'public.cfx_mp_neg_cobros', 'public.cfx_mp_neg_sub_pagos', 'public.cfx_mp_neg_subs', 'public.cfx_mp_negocio', 'public.cfx_mp_sub_cobros', 'public.cfx_mp_subs', 'public.cfx_ops', 'public.cfx_opt_historial', 'public.cfx_pagos', 'public.cfx_personal', 'public.cfx_pin', 'public.cfx_pruebas_usadas', 'public.cfx_push_entrega', 'public.cfx_recurrente_cobros', 'public.cfx_recurrentes', 'public.cfx_redes', 'public.cfx_redes_persona', 'public.cfx_ref_codigos', 'public.cfx_referidos', 'public.cfx_registro', 'public.cfx_reportes', 'public.cfx_resenas', 'public.cfx_salud', 'public.cfx_secretos', 'public.cfx_sellos', 'public.cfx_sellos_cfg', 'public.cfx_socios', 'public.cfx_tunel', 'public.cfx_verificaciones', 'public.cfx_versiones', 'public.cierres_caja', 'public.clientes', 'public.cola_push', 'public.comprobantes', 'public.conexion_movs', 'public.conexiones', 'public.cuentas_pagar', 'public.cuotas', 'public.cupones', 'public.feriados', 'public.gastos_fijos', 'public.invitaciones', 'public.keys', 'public.miembros', 'public.movimientos', 'public.negocios', 'public.notificaciones', 'public.perfiles', 'public.productos', 'public.push_subs', 'public.recordatorios', 'public.sesiones_cliente', 'public.solicitudes_pago', 'public.soporte', 'public.uso_mensual', 'public.ventas_cuotas'] $$;
 create or replace function public.cfx_inventario() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare r record; n bigint; out jsonb := '[]'::jsonb;
@@ -7768,7 +7768,9 @@ begin
           nullif(left(r ->> 'cliente_ref', 60), ''), p_estrellas, left(trim(coalesce(p_comentario, '')), 300))
   on conflict (ref, de_negocio) do nothing;
   if not found then return jsonb_build_object('ok', false, 'error', 'Ya fue calificado'); end if;
-  return jsonb_build_object('ok', true);
+  -- G205 c ⭐ cliente feliz (4-5 ★): el link de Google del negocio si tiene el módulo 'resenas' (CFX_RESENAS.pedir lo muestra).
+  return jsonb_build_object('ok', true, 'google', case when p_estrellas >= 4 and not coalesce((r ->> 'de_negocio')::boolean, false)
+    and to_regprocedure('public.cfx_resenas_link(uuid)') is not null then public.cfx_resenas_link((r ->> 'negocio')::uuid) end);
 end $$;
 
 -- ¿Ya calificó ese lado? (con el módulo apagado: true, para no pedirlo)
@@ -11641,6 +11643,85 @@ grant execute on function public.cfx_contador_ver(text, text) to anon, authentic
 do $$ begin
   if to_regprocedure('public.cfx_contador_app(uuid, date)') is not null then
     revoke all on function public.cfx_contador_app(uuid, date) from public, anon, authenticated;
+  end if;
+end $$;
+-- ---------------------------------------------------------------------
+-- G205 c ⭐ RESEÑAS EN GOOGLE (módulo 'resenas'; une Barbería G53 + BiciTaller G74c · UI: nucleo/resenas.js = CFX_RESENAS).
+--   El dueño pega el link de Google (Maps → tu negocio → Pedir reseñas). Se puede guardar siempre (para no perderlo),
+--   pero al cliente feliz (4-5 ★) solo se le muestra si el negocio tiene el módulo.
+--   negocio = cfx_negocio_cuenta(cuenta) (la cuenta del dueño en todas las apps).
+--   Gancho opcional de la app (to_regprocedure): cfx_resenas_app(negocio uuid) → text = el link viejo guardado en la tabla de la app
+--   (Barbería: barberias.google_resenas · BiciTaller: talleres.google_resenas). Así los links de antes se siguen viendo aunque
+--   la copia (insert … on conflict do nothing, en el instalar de cada app) no haya corrido. Una fila con link '' = el dueño lo borró.
+-- ---------------------------------------------------------------------
+create table if not exists public.cfx_resenas (
+  negocio uuid primary key,
+  link text not null default '' check (link = '' or (link ~ '^https://[^ <>"]+$' and length(link) <= 300)),
+  actualizado timestamptz not null default now()
+);
+alter table public.cfx_resenas enable row level security;
+revoke all on public.cfx_resenas from anon, authenticated;
+
+-- El link guardado del negocio (sin mirar el módulo): el del núcleo y, si no hay fila, el viejo de la app.
+create or replace function public._cfx_resenas_de(p_negocio uuid) returns text
+language plpgsql stable security definer set search_path = '' as $$
+declare l text;
+begin
+  if p_negocio is null then return null; end if;
+  select r.link into l from public.cfx_resenas r where r.negocio = p_negocio;
+  if found then return nullif(l, ''); end if;
+  if to_regprocedure('public.cfx_resenas_app(uuid)') is not null then
+    execute 'select public.cfx_resenas_app($1)' into l using p_negocio;
+    if coalesce(l, '') ~ '^https://[^ <>"]+$' then return left(l, 300); end if;
+  end if;
+  return null;
+end $$;
+
+-- Público: el link para pedir la reseña (null si no hay o el módulo está apagado).
+create or replace function public.cfx_resenas_link(p_negocio uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select case when public.cfx_modulo_de('resenas', p_negocio) then public._cfx_resenas_de(p_negocio) end
+$$;
+
+-- Guardar (lo usan la pantalla del núcleo y las funciones viejas de cada app). '' o null = borrar.
+create or replace function public._cfx_resenas_poner(p_negocio uuid, p_link text) returns text
+language plpgsql security definer set search_path = '' as $$
+declare l text := coalesce(nullif(trim(coalesce(p_link, '')), ''), '');
+begin
+  if p_negocio is null then return null; end if;
+  if l <> '' and l !~ '^https://[^ <>"]+$' then raise exception 'El link de Google debe empezar con https://'; end if;
+  l := left(l, 300);
+  insert into public.cfx_resenas (negocio, link) values (p_negocio, l)
+  on conflict (negocio) do update set link = excluded.link, actualizado = now();
+  return nullif(l, '');
+end $$;
+
+-- Dueño: estado para pintar la pantalla ⭐.
+create or replace function public.cfx_resenas_estado() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare n uuid := public.cfx_negocio_cuenta(auth.uid());
+begin
+  if auth.uid() is null or n is null or public.cfx_negocio_dueno(n) is distinct from auth.uid() then return jsonb_build_object('dueno', false); end if;
+  return jsonb_build_object('dueno', true, 'activo', public.cfx_modulo_de('resenas', n), 'link', public._cfx_resenas_de(n));
+end $$;
+
+-- Dueño: guardar el link (se puede aunque el módulo esté apagado, para no perderlo).
+create or replace function public.cfx_resenas_guardar(p_link text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare n uuid := public.cfx_negocio_cuenta(auth.uid()); l text;
+begin
+  if auth.uid() is null or n is null or public.cfx_negocio_dueno(n) is distinct from auth.uid() then raise exception 'Solo el dueño'; end if;
+  l := public._cfx_resenas_poner(n, p_link);
+  return jsonb_build_object('ok', true, 'link', l);
+end $$;
+
+revoke all on function public._cfx_resenas_de(uuid), public._cfx_resenas_poner(uuid, text) from public, anon, authenticated;
+revoke all on function public.cfx_resenas_link(uuid), public.cfx_resenas_estado(), public.cfx_resenas_guardar(text) from public, anon;
+grant execute on function public.cfx_resenas_link(uuid) to anon, authenticated;
+grant execute on function public.cfx_resenas_estado(), public.cfx_resenas_guardar(text) to authenticated;
+do $$ begin
+  if to_regprocedure('public.cfx_resenas_app(uuid)') is not null then
+    revoke all on function public.cfx_resenas_app(uuid) from public, anon, authenticated;
   end if;
 end $$;
 -- <<< CFX núcleo
