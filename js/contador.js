@@ -2,7 +2,7 @@
    1) Página pública …/contador/?t=<token> (sin cuenta, solo lectura): si existe <main id="contador">, se pinta sola.
       Ventas, gastos y cobros del mes (‹ ›) + planilla CSV. Habla con la base con window.LC.rpc (Billetera) o crea su propio
       cliente con la config pública de la app (LC_CONFIG / CFX_CONFIG / BARB_CONFIG / BT_CONFIG / EST_CONFIG).
-   2) Pantalla del dueño: CFX_CONTADOR.panel(zona, { rpc: (f, a) => datos, base?: 'https://…/contador/' }) → crear, copiar, mandar y apagar el link.
+   2) Pantalla del dueño: CFX_CONTADOR.panel(zona, { rpc: (f, a) => datos, base?: 'https://…/contador/', probar?: (k) => abre el módulo }) → crear, copiar, mandar y apagar el link.
    Los datos los da el gancho cfx_contador_app(negocio, mes) de cada app. */
 (function () {
   'use strict';
@@ -91,6 +91,8 @@
         h('h2', null, '🧮 Link para el contador'),
         h('p', { class: 'cfx-ct-sut' }, 'Tu contador ve ventas, gastos y cobros de cada mes, y baja la planilla. No ve nombres de clientes.'),
         !E.dueno ? h('p', { class: 'cfx-ct-c' }, 'Solo el dueño puede crear el link.')
+          : E.activo === false ? h('div', { class: 'cfx-ct-c' }, h('p', null, '🧩 Activa el módulo 🧮 Link para el contador para crear el link.'),
+            o.probar ? h('button', { class: 'cfx-ct-bt pri', type: 'button', id: 'ctProbar', onclick: () => o.probar('contador') }, '🧩 Ver el módulo') : null)
           : link ? h('div', { class: 'cfx-ct-c' }, h('div', { class: 'cfx-ct-link', id: 'ctLink' }, link),
             h('div', { class: 'cfx-ct-dos' },
               h('button', { class: 'cfx-ct-bt', type: 'button', id: 'ctCopiar', onclick: async () => { try { await navigator.clipboard.writeText(link); aviso('Link copiado'); } catch (e) { aviso(link); } } }, '📋 Copiar'),
